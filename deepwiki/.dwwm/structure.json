@@ -1,0 +1,1340 @@
+{
+  "pages": [
+    {
+      "id": "1",
+      "title": "Overview",
+      "file": "1-Overview.md",
+      "parent": null,
+      "kind": "index",
+      "sources": [
+        "Makefile",
+        "src/main.go",
+        "src/preempt_config.go",
+        "src/target.json",
+        "user/target.json",
+        "user/Makefile"
+      ],
+      "diagrams": [
+        "flowchart"
+      ]
+    },
+    {
+      "id": "2",
+      "title": "Build System and Toolchain",
+      "file": "2-Build-System-and-Toolchain.md",
+      "parent": null,
+      "kind": "section",
+      "sources": [
+        "Makefile",
+        "user/Makefile",
+        "Dockerfile",
+        "src/target.json",
+        "user/target.json"
+      ],
+      "diagrams": [
+        "flowchart"
+      ]
+    },
+    {
+      "id": "2.1",
+      "title": "Makefile Targets and Kernel Linking",
+      "file": "2-Build-System-and-Toolchain/2.1-Makefile-Targets-and-Kernel-Linking.md",
+      "parent": "2",
+      "kind": "leaf",
+      "sources": [
+        "Makefile",
+        "src/linker.ld",
+        "src/target.json",
+        "grub/grub.cfg"
+      ],
+      "diagrams": [
+        "sequence",
+        "flowchart"
+      ]
+    },
+    {
+      "id": "2.2",
+      "title": "TinyGo Runtime Patch",
+      "file": "2-Build-System-and-Toolchain/2.2-TinyGo-Runtime-Patch.md",
+      "parent": "2",
+      "kind": "leaf",
+      "sources": [
+        "scripts/tinygo_runtime.patch",
+        "scripts/patch_tinygo_runtime.sh",
+        "src/scheduler_none_stubs.go",
+        "src/target.json",
+        "user/target.json"
+      ],
+      "diagrams": [
+        "sequence",
+        "flowchart"
+      ]
+    },
+    {
+      "id": "2.3",
+      "title": "User Program Build and ELF Embedding",
+      "file": "2-Build-System-and-Toolchain/2.3-User-Program-Build-and-ELF-Embedding.md",
+      "parent": "2",
+      "kind": "leaf",
+      "sources": [
+        "user/Makefile",
+        "user/linker_user.ld",
+        "user/target.json",
+        "user/go.mod",
+        "scripts/embed_elfs.sh",
+        "src/user_binaries.go"
+      ],
+      "diagrams": [
+        "sequence",
+        "flowchart"
+      ]
+    },
+    {
+      "id": "2.4",
+      "title": "Build-Time Safety Checks",
+      "file": "2-Build-System-and-Toolchain/2.4-Build-Time-Safety-Checks.md",
+      "parent": "2",
+      "kind": "leaf",
+      "sources": [
+        "scripts/lint_isr.go",
+        "scripts/verify_globals.sh",
+        "scripts/verify_globals_user.sh",
+        "Makefile",
+        "user/Makefile"
+      ],
+      "diagrams": [
+        "sequence",
+        "flowchart"
+      ]
+    },
+    {
+      "id": "2.5",
+      "title": "Docker Build Environment",
+      "file": "2-Build-System-and-Toolchain/2.5-Docker-Build-Environment.md",
+      "parent": "2",
+      "kind": "leaf",
+      "sources": [
+        "Dockerfile",
+        "scripts/patch_tinygo_runtime.sh"
+      ],
+      "diagrams": [
+        "sequence",
+        "flowchart"
+      ]
+    },
+    {
+      "id": "2.6",
+      "title": "Compile-Time Feature Flags",
+      "file": "2-Build-System-and-Toolchain/2.6-Compile-Time-Feature-Flags.md",
+      "parent": "2",
+      "kind": "leaf",
+      "sources": [
+        "src/preempt_config.go",
+        "src/main.go",
+        "src/stack_audit.go",
+        "scripts/harness_lib.sh"
+      ],
+      "diagrams": [
+        "sequence",
+        "flowchart"
+      ]
+    },
+    {
+      "id": "3",
+      "title": "Boot and Kernel Initialization",
+      "file": "3-Boot-and-Kernel-Initialization.md",
+      "parent": null,
+      "kind": "section",
+      "sources": [
+        "src/boot.S",
+        "src/main.go",
+        "src/linker.ld",
+        "grub/grub.cfg"
+      ],
+      "diagrams": [
+        "flowchart"
+      ]
+    },
+    {
+      "id": "3.1",
+      "title": "Multiboot Entry and Long Mode Setup",
+      "file": "3-Boot-and-Kernel-Initialization/3.1-Multiboot-Entry-and-Long-Mode-Setup.md",
+      "parent": "3",
+      "kind": "leaf",
+      "sources": [
+        "src/boot.S",
+        "src/linker.ld",
+        "grub/grub.cfg"
+      ],
+      "diagrams": [
+        "sequence",
+        "flowchart"
+      ]
+    },
+    {
+      "id": "3.2",
+      "title": "Kernel Main Initialization Sequence",
+      "file": "3-Boot-and-Kernel-Initialization/3.2-Kernel-Main-Initialization-Sequence.md",
+      "parent": "3",
+      "kind": "leaf",
+      "sources": [
+        "src/main.go",
+        "src/userspace.go"
+      ],
+      "diagrams": [
+        "sequence",
+        "flowchart"
+      ]
+    },
+    {
+      "id": "3.3",
+      "title": "Assembly Primitives",
+      "file": "3-Boot-and-Kernel-Initialization/3.3-Assembly-Primitives.md",
+      "parent": "3",
+      "kind": "leaf",
+      "sources": [
+        "src/stubs.S",
+        "src/switch.S",
+        "src/runtime_asm_amd64.S",
+        "src/task_stack_amd64.S",
+        "src/cr3.go"
+      ],
+      "diagrams": [
+        "sequence",
+        "flowchart"
+      ]
+    },
+    {
+      "id": "3.4",
+      "title": "Boot Self-Tests and Stack Audit",
+      "file": "3-Boot-and-Kernel-Initialization/3.4-Boot-Self-Tests-and-Stack-Audit.md",
+      "parent": "3",
+      "kind": "leaf",
+      "sources": [
+        "src/main.go",
+        "src/stack_audit.go",
+        "src/kthread_smoke.go",
+        "src/netbuf.go",
+        "src/icmp.go"
+      ],
+      "diagrams": [
+        "sequence",
+        "flowchart"
+      ]
+    },
+    {
+      "id": "4",
+      "title": "Interrupts, Timers and CPU Protection",
+      "file": "4-Interrupts-Timers-and-CPU-Protection.md",
+      "parent": null,
+      "kind": "section",
+      "sources": [
+        "src/idt.go",
+        "src/isr.S",
+        "src/interrupt.go",
+        "src/gdt.go",
+        "src/pic.go",
+        "src/pit.go",
+        "src/lapic_timer.go"
+      ],
+      "diagrams": [
+        "flowchart"
+      ]
+    },
+    {
+      "id": "4.1",
+      "title": "GDT and Task State Segments",
+      "file": "4-Interrupts-Timers-and-CPU-Protection/4.1-GDT-and-Task-State-Segments.md",
+      "parent": "4",
+      "kind": "leaf",
+      "sources": [
+        "src/gdt.go",
+        "src/goroutine_tss.go"
+      ],
+      "diagrams": [
+        "sequence",
+        "flowchart"
+      ]
+    },
+    {
+      "id": "4.2",
+      "title": "IDT, ISR Stubs and Dispatch",
+      "file": "4-Interrupts-Timers-and-CPU-Protection/4.2-IDT-ISR-Stubs-and-Dispatch.md",
+      "parent": "4",
+      "kind": "leaf",
+      "sources": [
+        "src/idt.go",
+        "src/isr.S",
+        "src/interrupt.go",
+        "src/goroutine_irq.go"
+      ],
+      "diagrams": [
+        "sequence",
+        "flowchart"
+      ]
+    },
+    {
+      "id": "4.3",
+      "title": "PIC and PIT",
+      "file": "4-Interrupts-Timers-and-CPU-Protection/4.3-PIC-and-PIT.md",
+      "parent": "4",
+      "kind": "leaf",
+      "sources": [
+        "src/pic.go",
+        "src/pit.go"
+      ],
+      "diagrams": [
+        "sequence",
+        "flowchart"
+      ]
+    },
+    {
+      "id": "4.4",
+      "title": "LAPIC Timer and IOAPIC",
+      "file": "4-Interrupts-Timers-and-CPU-Protection/4.4-LAPIC-Timer-and-IOAPIC.md",
+      "parent": "4",
+      "kind": "leaf",
+      "sources": [
+        "src/lapic_timer.go",
+        "src/ioapic.go"
+      ],
+      "diagrams": [
+        "sequence",
+        "flowchart"
+      ]
+    },
+    {
+      "id": "4.5",
+      "title": "Timed Waits with afterTicks",
+      "file": "4-Interrupts-Timers-and-CPU-Protection/4.5-Timed-Waits-with-afterTicks.md",
+      "parent": "4",
+      "kind": "leaf",
+      "sources": [
+        "src/afterticks.go",
+        "src/pit.go",
+        "src/kthread_lifecycle.go"
+      ],
+      "diagrams": [
+        "sequence",
+        "flowchart"
+      ]
+    },
+    {
+      "id": "4.6",
+      "title": "Fault Handling and Panic Output",
+      "file": "4-Interrupts-Timers-and-CPU-Protection/4.6-Fault-Handling-and-Panic-Output.md",
+      "parent": "4",
+      "kind": "leaf",
+      "sources": [
+        "src/panic.go",
+        "src/vm.go",
+        "src/main.go",
+        "src/interrupt.go"
+      ],
+      "diagrams": [
+        "sequence",
+        "flowchart"
+      ]
+    },
+    {
+      "id": "5",
+      "title": "Multiprocessor Support",
+      "file": "5-Multiprocessor-Support.md",
+      "parent": null,
+      "kind": "section",
+      "sources": [
+        "src/smp.go",
+        "src/trampoline.S",
+        "src/percpu.go",
+        "src/spinlock.go",
+        "src/ipi.go",
+        "src/preempt_config.go"
+      ],
+      "diagrams": [
+        "flowchart"
+      ]
+    },
+    {
+      "id": "5.1",
+      "title": "Application Processor Discovery and Boot",
+      "file": "5-Multiprocessor-Support/5.1-Application-Processor-Discovery-and-Boot.md",
+      "parent": "5",
+      "kind": "leaf",
+      "sources": [
+        "src/smp.go",
+        "src/trampoline.S"
+      ],
+      "diagrams": [
+        "sequence",
+        "flowchart"
+      ]
+    },
+    {
+      "id": "5.2",
+      "title": "Per-CPU Data",
+      "file": "5-Multiprocessor-Support/5.2-Per-CPU-Data.md",
+      "parent": "5",
+      "kind": "leaf",
+      "sources": [
+        "src/percpu.go",
+        "src/stubs.S",
+        "src/goroutine_irq.go"
+      ],
+      "diagrams": [
+        "sequence",
+        "flowchart"
+      ]
+    },
+    {
+      "id": "5.3",
+      "title": "Spinlocks and Lock Ordering",
+      "file": "5-Multiprocessor-Support/5.3-Spinlocks-and-Lock-Ordering.md",
+      "parent": "5",
+      "kind": "leaf",
+      "sources": [
+        "src/spinlock.go",
+        "src/stubs.S",
+        "src/kthread_queue.go",
+        "src/kthread_event.go"
+      ],
+      "diagrams": [
+        "sequence",
+        "flowchart"
+      ]
+    },
+    {
+      "id": "5.4",
+      "title": "IPIs and Kernel Preemption",
+      "file": "5-Multiprocessor-Support/5.4-IPIs-and-Kernel-Preemption.md",
+      "parent": "5",
+      "kind": "leaf",
+      "sources": [
+        "src/ipi.go",
+        "src/preempt_phase.go",
+        "src/preempt_config.go",
+        "src/lapic_timer.go",
+        "src/pit.go",
+        "src/goroutine_irq.go"
+      ],
+      "diagrams": [
+        "sequence",
+        "flowchart"
+      ]
+    },
+    {
+      "id": "5.5",
+      "title": "Uniprocessor Kernel with SMP Userspace",
+      "file": "5-Multiprocessor-Support/5.5-Uniprocessor-Kernel-with-SMP-Userspace.md",
+      "parent": "5",
+      "kind": "leaf",
+      "sources": [
+        "src/preempt_config.go",
+        "src/kthread_sched.go",
+        "src/kthread_ring3.go",
+        "src/smp.go"
+      ],
+      "diagrams": [
+        "sequence",
+        "flowchart"
+      ]
+    },
+    {
+      "id": "6",
+      "title": "Kernel Threads",
+      "file": "6-Kernel-Threads.md",
+      "parent": null,
+      "kind": "section",
+      "sources": [
+        "src/kthread.go",
+        "src/kthread_lifecycle.go",
+        "src/kthread_sched.go",
+        "src/kthread_switch.S"
+      ],
+      "diagrams": [
+        "flowchart"
+      ]
+    },
+    {
+      "id": "6.1",
+      "title": "KernelThread Types and Stack Pool",
+      "file": "6-Kernel-Threads/6.1-KernelThread-Types-and-Stack-Pool.md",
+      "parent": "6",
+      "kind": "leaf",
+      "sources": [
+        "src/kthread.go",
+        "src/kthread_pool.go"
+      ],
+      "diagrams": [
+        "sequence",
+        "flowchart"
+      ]
+    },
+    {
+      "id": "6.2",
+      "title": "Spawn, Park, Wake and Exit",
+      "file": "6-Kernel-Threads/6.2-Spawn-Park-Wake-and-Exit.md",
+      "parent": "6",
+      "kind": "leaf",
+      "sources": [
+        "src/kthread_lifecycle.go",
+        "src/kthread_switch.S",
+        "src/kthread.go"
+      ],
+      "diagrams": [
+        "sequence",
+        "flowchart"
+      ]
+    },
+    {
+      "id": "6.3",
+      "title": "Per-CPU Scheduler",
+      "file": "6-Kernel-Threads/6.3-Per-CPU-Scheduler.md",
+      "parent": "6",
+      "kind": "leaf",
+      "sources": [
+        "src/kthread_sched.go",
+        "src/kthread_smoke.go"
+      ],
+      "diagrams": [
+        "sequence",
+        "flowchart"
+      ]
+    },
+    {
+      "id": "6.4",
+      "title": "KEvent and Request Queues",
+      "file": "6-Kernel-Threads/6.4-KEvent-and-Request-Queues.md",
+      "parent": "6",
+      "kind": "leaf",
+      "sources": [
+        "src/kthread_event.go",
+        "src/kthread_queue.go"
+      ],
+      "diagrams": [
+        "sequence",
+        "flowchart"
+      ]
+    },
+    {
+      "id": "6.5",
+      "title": "Hosting Ring 3 Processes",
+      "file": "6-Kernel-Threads/6.5-Hosting-Ring-3-Processes.md",
+      "parent": "6",
+      "kind": "leaf",
+      "sources": [
+        "src/kthread_ring3.go",
+        "src/ring3_pool.go",
+        "src/goroutine_tss.go",
+        "src/process.go"
+      ],
+      "diagrams": [
+        "sequence",
+        "flowchart"
+      ]
+    },
+    {
+      "id": "7",
+      "title": "Memory Management",
+      "file": "7-Memory-Management.md",
+      "parent": null,
+      "kind": "section",
+      "sources": [
+        "src/vm.go",
+        "src/proc_pml4.go",
+        "src/linker.ld",
+        "src/boot.S"
+      ],
+      "diagrams": [
+        "flowchart"
+      ]
+    },
+    {
+      "id": "7.1",
+      "title": "Page Allocator and Page Mapping",
+      "file": "7-Memory-Management/7.1-Page-Allocator-and-Page-Mapping.md",
+      "parent": "7",
+      "kind": "leaf",
+      "sources": [
+        "src/vm.go",
+        "src/stubs.S"
+      ],
+      "diagrams": [
+        "sequence",
+        "flowchart"
+      ]
+    },
+    {
+      "id": "7.2",
+      "title": "Per-Process Address Spaces",
+      "file": "7-Memory-Management/7.2-Per-Process-Address-Spaces.md",
+      "parent": "7",
+      "kind": "leaf",
+      "sources": [
+        "src/proc_pml4.go",
+        "src/cr3.go",
+        "src/vm.go"
+      ],
+      "diagrams": [
+        "sequence",
+        "flowchart"
+      ]
+    },
+    {
+      "id": "7.3",
+      "title": "Heap and Conservative GC",
+      "file": "7-Memory-Management/7.3-Heap-and-Conservative-GC.md",
+      "parent": "7",
+      "kind": "leaf",
+      "sources": [
+        "src/linker.ld",
+        "src/main.go",
+        "src/runtime_asm_amd64.S",
+        "scripts/tinygo_runtime.patch",
+        "scripts/verify_globals.sh"
+      ],
+      "diagrams": [
+        "sequence",
+        "flowchart"
+      ]
+    },
+    {
+      "id": "8",
+      "title": "Processes and System Calls",
+      "file": "8-Processes-and-System-Calls.md",
+      "parent": null,
+      "kind": "section",
+      "sources": [
+        "src/process.go",
+        "src/elf.go",
+        "src/userspace.go",
+        "src/user_signal.go"
+      ],
+      "diagrams": [
+        "flowchart"
+      ]
+    },
+    {
+      "id": "8.1",
+      "title": "ELF Loading",
+      "file": "8-Processes-and-System-Calls/8.1-ELF-Loading.md",
+      "parent": "8",
+      "kind": "leaf",
+      "sources": [
+        "src/elf.go",
+        "src/userspace.go"
+      ],
+      "diagrams": [
+        "sequence",
+        "flowchart"
+      ]
+    },
+    {
+      "id": "8.2",
+      "title": "Process Lifecycle",
+      "file": "8-Processes-and-System-Calls/8.2-Process-Lifecycle.md",
+      "parent": "8",
+      "kind": "leaf",
+      "sources": [
+        "src/process.go",
+        "src/elf.go",
+        "src/kthread_ring3.go"
+      ],
+      "diagrams": [
+        "sequence",
+        "flowchart"
+      ]
+    },
+    {
+      "id": "8.3",
+      "title": "System Call Entry and Dispatch",
+      "file": "8-Processes-and-System-Calls/8.3-System-Call-Entry-and-Dispatch.md",
+      "parent": "8",
+      "kind": "leaf",
+      "sources": [
+        "src/userspace.go",
+        "src/interrupt.go",
+        "src/isr.S",
+        "src/stubs.S"
+      ],
+      "diagrams": [
+        "sequence",
+        "flowchart"
+      ]
+    },
+    {
+      "id": "8.4",
+      "title": "System Call Reference",
+      "file": "8-Processes-and-System-Calls/8.4-System-Call-Reference.md",
+      "parent": "8",
+      "kind": "leaf",
+      "sources": [
+        "src/userspace.go",
+        "src/netsock.go",
+        "src/ps.go",
+        "src/user_signal.go",
+        "user/gooos/syscall.go"
+      ],
+      "diagrams": [
+        "sequence",
+        "flowchart"
+      ]
+    },
+    {
+      "id": "8.5",
+      "title": "User Signals and User Preemption",
+      "file": "8-Processes-and-System-Calls/8.5-User-Signals-and-User-Preemption.md",
+      "parent": "8",
+      "kind": "leaf",
+      "sources": [
+        "src/user_signal.go",
+        "src/lapic_timer.go",
+        "user/gooos/signal.go",
+        "user/rt0.S"
+      ],
+      "diagrams": [
+        "sequence",
+        "flowchart"
+      ]
+    },
+    {
+      "id": "9",
+      "title": "Files, Pipes and Console I/O",
+      "file": "9-Files-Pipes-and-Console-I-O.md",
+      "parent": null,
+      "kind": "section",
+      "sources": [
+        "src/fs.go",
+        "src/fd.go",
+        "src/pipe.go",
+        "src/keyboard.go",
+        "src/vga.go",
+        "src/serial.go"
+      ],
+      "diagrams": [
+        "flowchart"
+      ]
+    },
+    {
+      "id": "9.1",
+      "title": "In-Memory File System",
+      "file": "9-Files-Pipes-and-Console-I-O/9.1-In-Memory-File-System.md",
+      "parent": "9",
+      "kind": "leaf",
+      "sources": [
+        "src/fs.go",
+        "src/kthread_queue.go"
+      ],
+      "diagrams": [
+        "sequence",
+        "flowchart"
+      ]
+    },
+    {
+      "id": "9.2",
+      "title": "File Descriptors",
+      "file": "9-Files-Pipes-and-Console-I-O/9.2-File-Descriptors.md",
+      "parent": "9",
+      "kind": "leaf",
+      "sources": [
+        "src/fd.go",
+        "src/process.go"
+      ],
+      "diagrams": [
+        "sequence",
+        "flowchart"
+      ]
+    },
+    {
+      "id": "9.3",
+      "title": "Pipes",
+      "file": "9-Files-Pipes-and-Console-I-O/9.3-Pipes.md",
+      "parent": "9",
+      "kind": "leaf",
+      "sources": [
+        "src/pipe.go",
+        "src/fd.go"
+      ],
+      "diagrams": [
+        "sequence",
+        "flowchart"
+      ]
+    },
+    {
+      "id": "9.4",
+      "title": "Keyboard Input",
+      "file": "9-Files-Pipes-and-Console-I-O/9.4-Keyboard-Input.md",
+      "parent": "9",
+      "kind": "leaf",
+      "sources": [
+        "src/keyboard.go",
+        "src/keyboard_irq.go"
+      ],
+      "diagrams": [
+        "sequence",
+        "flowchart"
+      ]
+    },
+    {
+      "id": "9.5",
+      "title": "VGA and Serial Output",
+      "file": "9-Files-Pipes-and-Console-I-O/9.5-VGA-and-Serial-Output.md",
+      "parent": "9",
+      "kind": "leaf",
+      "sources": [
+        "src/vga.go",
+        "src/serial.go"
+      ],
+      "diagrams": [
+        "sequence",
+        "flowchart"
+      ]
+    },
+    {
+      "id": "10",
+      "title": "Networking",
+      "file": "10-Networking.md",
+      "parent": null,
+      "kind": "section",
+      "sources": [
+        "src/net.go",
+        "src/e1000.go",
+        "src/ethernet.go",
+        "src/ipv4.go",
+        "src/udp.go",
+        "src/tcp.go",
+        "src/netsock.go"
+      ],
+      "diagrams": [
+        "flowchart"
+      ]
+    },
+    {
+      "id": "10.1",
+      "title": "PCI Discovery and the e1000 Driver",
+      "file": "10-Networking/10.1-PCI-Discovery-and-the-e1000-Driver.md",
+      "parent": "10",
+      "kind": "leaf",
+      "sources": [
+        "src/pci.go",
+        "src/e1000.go",
+        "src/e1000_irq.go"
+      ],
+      "diagrams": [
+        "sequence",
+        "flowchart"
+      ]
+    },
+    {
+      "id": "10.2",
+      "title": "Network Services and RX Dispatch",
+      "file": "10-Networking/10.2-Network-Services-and-RX-Dispatch.md",
+      "parent": "10",
+      "kind": "leaf",
+      "sources": [
+        "src/net.go",
+        "src/ethernet.go"
+      ],
+      "diagrams": [
+        "sequence",
+        "flowchart"
+      ]
+    },
+    {
+      "id": "10.3",
+      "title": "Packet Buffers, Helpers and Statistics",
+      "file": "10-Networking/10.3-Packet-Buffers-Helpers-and-Statistics.md",
+      "parent": "10",
+      "kind": "leaf",
+      "sources": [
+        "src/netbuf.go",
+        "src/netutil.go",
+        "src/netstats.go"
+      ],
+      "diagrams": [
+        "sequence",
+        "flowchart"
+      ]
+    },
+    {
+      "id": "10.4",
+      "title": "Ethernet and ARP",
+      "file": "10-Networking/10.4-Ethernet-and-ARP.md",
+      "parent": "10",
+      "kind": "leaf",
+      "sources": [
+        "src/ethernet.go",
+        "src/arp.go"
+      ],
+      "diagrams": [
+        "sequence",
+        "flowchart"
+      ]
+    },
+    {
+      "id": "10.5",
+      "title": "IPv4 and ICMP",
+      "file": "10-Networking/10.5-IPv4-and-ICMP.md",
+      "parent": "10",
+      "kind": "leaf",
+      "sources": [
+        "src/ipv4.go",
+        "src/icmp.go"
+      ],
+      "diagrams": [
+        "sequence",
+        "flowchart"
+      ]
+    },
+    {
+      "id": "10.6",
+      "title": "UDP",
+      "file": "10-Networking/10.6-UDP.md",
+      "parent": "10",
+      "kind": "leaf",
+      "sources": [
+        "src/udp.go"
+      ],
+      "diagrams": [
+        "sequence",
+        "flowchart"
+      ]
+    },
+    {
+      "id": "10.7",
+      "title": "TCP",
+      "file": "10-Networking/10.7-TCP.md",
+      "parent": "10",
+      "kind": "section",
+      "sources": [
+        "src/tcp.go",
+        "src/tcp_segment.go",
+        "src/tcp_retx.go",
+        "src/tcp_rtt.go",
+        "src/tcp_flow.go",
+        "src/tcp_cc.go"
+      ],
+      "diagrams": [
+        "flowchart"
+      ]
+    },
+    {
+      "id": "10.7.1",
+      "title": "TCP Connections and State Machine",
+      "file": "10-Networking/10.7-TCP/10.7.1-TCP-Connections-and-State-Machine.md",
+      "parent": "10.7",
+      "kind": "leaf",
+      "sources": [
+        "src/tcp.go"
+      ],
+      "diagrams": [
+        "sequence",
+        "flowchart"
+      ]
+    },
+    {
+      "id": "10.7.2",
+      "title": "TCP Segments and Checksums",
+      "file": "10-Networking/10.7-TCP/10.7.2-TCP-Segments-and-Checksums.md",
+      "parent": "10.7",
+      "kind": "leaf",
+      "sources": [
+        "src/tcp_segment.go"
+      ],
+      "diagrams": [
+        "sequence",
+        "flowchart"
+      ]
+    },
+    {
+      "id": "10.7.3",
+      "title": "TCP Retransmission and RTT Estimation",
+      "file": "10-Networking/10.7-TCP/10.7.3-TCP-Retransmission-and-RTT-Estimation.md",
+      "parent": "10.7",
+      "kind": "leaf",
+      "sources": [
+        "src/tcp_retx.go",
+        "src/tcp_rtt.go"
+      ],
+      "diagrams": [
+        "sequence",
+        "flowchart"
+      ]
+    },
+    {
+      "id": "10.7.4",
+      "title": "TCP Flow Control",
+      "file": "10-Networking/10.7-TCP/10.7.4-TCP-Flow-Control.md",
+      "parent": "10.7",
+      "kind": "leaf",
+      "sources": [
+        "src/tcp_flow.go",
+        "src/tcp.go"
+      ],
+      "diagrams": [
+        "sequence",
+        "flowchart"
+      ]
+    },
+    {
+      "id": "10.7.5",
+      "title": "TCP Congestion Control",
+      "file": "10-Networking/10.7-TCP/10.7.5-TCP-Congestion-Control.md",
+      "parent": "10.7",
+      "kind": "leaf",
+      "sources": [
+        "src/tcp_cc.go",
+        "src/tcp_retx.go"
+      ],
+      "diagrams": [
+        "sequence",
+        "flowchart"
+      ]
+    },
+    {
+      "id": "10.8",
+      "title": "Socket System Calls",
+      "file": "10-Networking/10.8-Socket-System-Calls.md",
+      "parent": "10",
+      "kind": "leaf",
+      "sources": [
+        "src/netsock.go",
+        "user/gooos/net.go"
+      ],
+      "diagrams": [
+        "sequence",
+        "flowchart"
+      ]
+    },
+    {
+      "id": "11",
+      "title": "Userspace Runtime and SDK",
+      "file": "11-Userspace-Runtime-and-SDK.md",
+      "parent": null,
+      "kind": "section",
+      "sources": [
+        "user/rt0.S",
+        "user/gooos/syscall.go",
+        "user/gooos/proc.go",
+        "user/gooos/runtime_hooks.go",
+        "user/target.json"
+      ],
+      "diagrams": [
+        "flowchart"
+      ]
+    },
+    {
+      "id": "11.1",
+      "title": "Program Startup and Runtime Hooks",
+      "file": "11-Userspace-Runtime-and-SDK/11.1-Program-Startup-and-Runtime-Hooks.md",
+      "parent": "11",
+      "kind": "leaf",
+      "sources": [
+        "user/rt0.S",
+        "user/runtime_asm_amd64.S",
+        "user/task_stack_amd64.S",
+        "user/linker_user.ld",
+        "user/gooos/runtime_hooks.go",
+        "scripts/tinygo_runtime.patch"
+      ],
+      "diagrams": [
+        "sequence",
+        "flowchart"
+      ]
+    },
+    {
+      "id": "11.2",
+      "title": "The gooos SDK Package",
+      "file": "11-Userspace-Runtime-and-SDK/11.2-The-gooos-SDK-Package.md",
+      "parent": "11",
+      "kind": "leaf",
+      "sources": [
+        "user/gooos/fs.go",
+        "user/gooos/io.go",
+        "user/gooos/net.go",
+        "user/gooos/proc.go",
+        "user/gooos/ps.go",
+        "user/gooos/signal.go",
+        "user/gooos/syscall.go"
+      ],
+      "diagrams": [
+        "sequence",
+        "flowchart"
+      ]
+    },
+    {
+      "id": "12",
+      "title": "User Programs",
+      "file": "12-User-Programs.md",
+      "parent": null,
+      "kind": "section",
+      "sources": [
+        "user/Makefile",
+        "user/cmd/sh/main.go",
+        "user/cmd/edit/main.go",
+        "user/cmd/tinyc/main.go",
+        "user/cmd/wget/main.go"
+      ],
+      "diagrams": [
+        "flowchart"
+      ]
+    },
+    {
+      "id": "12.1",
+      "title": "Shell",
+      "file": "12-User-Programs/12.1-Shell.md",
+      "parent": "12",
+      "kind": "leaf",
+      "sources": [
+        "user/cmd/sh/main.go",
+        "user/cmd/sh/parse.go",
+        "user/cmd/sh/jobs.go"
+      ],
+      "diagrams": [
+        "sequence",
+        "flowchart"
+      ]
+    },
+    {
+      "id": "12.2",
+      "title": "Modal Text Editor",
+      "file": "12-User-Programs/12.2-Modal-Text-Editor.md",
+      "parent": "12",
+      "kind": "leaf",
+      "sources": [
+        "user/cmd/edit/main.go",
+        "user/cmd/edit/buffer.go",
+        "user/cmd/edit/input.go",
+        "user/cmd/edit/keybinds.go",
+        "user/cmd/edit/screen.go"
+      ],
+      "diagrams": [
+        "sequence",
+        "flowchart"
+      ]
+    },
+    {
+      "id": "12.3",
+      "title": "Tiny C Interpreter",
+      "file": "12-User-Programs/12.3-Tiny-C-Interpreter.md",
+      "parent": "12",
+      "kind": "leaf",
+      "sources": [
+        "user/cmd/tinyc/main.go",
+        "user/cmd/tinyc/token.go",
+        "user/cmd/tinyc/lexer.go",
+        "user/cmd/tinyc/ast.go",
+        "user/cmd/tinyc/parser.go",
+        "user/cmd/tinyc/eval.go"
+      ],
+      "diagrams": [
+        "sequence",
+        "flowchart"
+      ]
+    },
+    {
+      "id": "12.4",
+      "title": "File and Process Utilities",
+      "file": "12-User-Programs/12.4-File-and-Process-Utilities.md",
+      "parent": "12",
+      "kind": "leaf",
+      "sources": [
+        "user/cmd/hello/main.go",
+        "user/cmd/ls/main.go",
+        "user/cmd/cat/main.go",
+        "user/cmd/wc/main.go",
+        "user/cmd/ps/main.go",
+        "user/cmd/fdprobe/main.go",
+        "user/gooos/ps.go",
+        "src/ps.go"
+      ],
+      "diagrams": [
+        "sequence",
+        "flowchart"
+      ]
+    },
+    {
+      "id": "12.5",
+      "title": "Network Programs",
+      "file": "12-User-Programs/12.5-Network-Programs.md",
+      "parent": "12",
+      "kind": "leaf",
+      "sources": [
+        "user/cmd/wget/main.go",
+        "user/cmd/dhcp/main.go",
+        "user/cmd/udpecho/main.go",
+        "user/cmd/tcpecho/main.go",
+        "user/cmd/tcpcli/main.go"
+      ],
+      "diagrams": [
+        "sequence",
+        "flowchart"
+      ]
+    },
+    {
+      "id": "12.6",
+      "title": "Concurrency and Scheduling Probes",
+      "file": "12-User-Programs/12.6-Concurrency-and-Scheduling-Probes.md",
+      "parent": "12",
+      "kind": "leaf",
+      "sources": [
+        "user/cmd/goprobe/main.go",
+        "user/cmd/gochan/main.go",
+        "user/cmd/smpprobe/main.go",
+        "user/cmd/cpuhog/main.go",
+        "user/cmd/markerprint/main.go",
+        "user/cmd/userpreempt/main.go",
+        "user/cmd/sleeptest/main.go",
+        "user/cmd/yieldtest/main.go"
+      ],
+      "diagrams": [
+        "sequence",
+        "flowchart"
+      ]
+    },
+    {
+      "id": "13",
+      "title": "QEMU Test Harnesses",
+      "file": "13-QEMU-Test-Harnesses.md",
+      "parent": null,
+      "kind": "section",
+      "sources": [
+        "scripts/harness_lib.sh",
+        "scripts/test_net.sh",
+        "scripts/test_smp_release_gate.sh",
+        "Makefile"
+      ],
+      "diagrams": [
+        "flowchart"
+      ]
+    },
+    {
+      "id": "13.1",
+      "title": "Harness Conventions and the Release Gate",
+      "file": "13-QEMU-Test-Harnesses/13.1-Harness-Conventions-and-the-Release-Gate.md",
+      "parent": "13",
+      "kind": "leaf",
+      "sources": [
+        "scripts/harness_lib.sh",
+        "scripts/test_smp_release_gate.sh",
+        "scripts/test_smp_multi_boot.sh",
+        "scripts/test_kthread_smoke.sh"
+      ],
+      "diagrams": [
+        "sequence",
+        "flowchart"
+      ]
+    },
+    {
+      "id": "13.2",
+      "title": "SMP and Preemption Harnesses",
+      "file": "13-QEMU-Test-Harnesses/13.2-SMP-and-Preemption-Harnesses.md",
+      "parent": "13",
+      "kind": "leaf",
+      "sources": [
+        "scripts/test_smp_basic.sh",
+        "scripts/test_smp_shell_distribution.sh",
+        "scripts/test_smp_shell_preempt.sh",
+        "scripts/test_smp_shell_smpprobe.sh",
+        "scripts/test_smp_stability_sample.sh",
+        "scripts/test_ring3_distribution.sh",
+        "scripts/test_preempt_kernel.sh",
+        "scripts/test_preempt_user.sh"
+      ],
+      "diagrams": [
+        "sequence",
+        "flowchart"
+      ]
+    },
+    {
+      "id": "13.3",
+      "title": "Shell and Keyboard Harnesses",
+      "file": "13-QEMU-Test-Harnesses/13.3-Shell-and-Keyboard-Harnesses.md",
+      "parent": "13",
+      "kind": "leaf",
+      "sources": [
+        "scripts/test_keyboard_reliability.sh",
+        "scripts/test_run_smp_keyboard.sh",
+        "scripts/test_shell_background.sh",
+        "scripts/test_shell_post_exec_prompt.sh",
+        "scripts/test_ps.sh",
+        "scripts/test_wget_parse_rejections.sh"
+      ],
+      "diagrams": [
+        "sequence",
+        "flowchart"
+      ]
+    },
+    {
+      "id": "13.4",
+      "title": "Sleep and Goroutine Probe Harnesses",
+      "file": "13-QEMU-Test-Harnesses/13.4-Sleep-and-Goroutine-Probe-Harnesses.md",
+      "parent": "13",
+      "kind": "leaf",
+      "sources": [
+        "scripts/test_sleeptest_shell.sh",
+        "scripts/test_sleeptest_control.sh",
+        "scripts/test_sleeptest_longrun.sh",
+        "scripts/test_sleeptest_postrevert.sh",
+        "scripts/test_goprobe_shell.sh",
+        "scripts/test_goprobe_longrun.sh",
+        "scripts/test_goprobe_hmp.sh"
+      ],
+      "diagrams": [
+        "sequence",
+        "flowchart"
+      ]
+    },
+    {
+      "id": "13.5",
+      "title": "Network and TCP Harnesses",
+      "file": "13-QEMU-Test-Harnesses/13.5-Network-and-TCP-Harnesses.md",
+      "parent": "13",
+      "kind": "leaf",
+      "sources": [
+        "scripts/test_net.sh",
+        "scripts/test_net_tap.sh",
+        "scripts/test_tcp_phase1.sh",
+        "scripts/test_tcp_phase2.sh",
+        "scripts/test_tcp_phase3.sh",
+        "scripts/test_tcp_phase4.sh",
+        "scripts/test_tcp_phase5.sh",
+        "scripts/test_tcp_latetiming.sh",
+        "scripts/test_tcp_longidle.sh"
+      ],
+      "diagrams": [
+        "sequence",
+        "flowchart"
+      ]
+    },
+    {
+      "id": "14",
+      "title": "Ralph Agent Loop",
+      "file": "14-Ralph-Agent-Loop.md",
+      "parent": null,
+      "kind": "leaf",
+      "sources": [
+        "scripts/ralph/ralph.sh",
+        "scripts/ralph/CLAUDE.md",
+        "scripts/ralph/progress.txt"
+      ],
+      "diagrams": [
+        "sequence",
+        "flowchart"
+      ]
+    },
+    {
+      "id": "15",
+      "title": "Glossary",
+      "file": "15-Glossary.md",
+      "parent": null,
+      "kind": "leaf",
+      "sources": [
+        "GLOSSARY.md"
+      ],
+      "diagrams": [
+        "sequence",
+        "flowchart"
+      ]
+    }
+  ]
+}

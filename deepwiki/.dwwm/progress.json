@@ -1,0 +1,484 @@
+{
+  "pages": [
+    {
+      "id": "1",
+      "file": "1-Overview.md",
+      "status": "done",
+      "attempts": 1
+    },
+    {
+      "id": "2",
+      "file": "2-Build-System-and-Toolchain.md",
+      "status": "done",
+      "attempts": 1
+    },
+    {
+      "id": "3",
+      "file": "3-Boot-and-Kernel-Initialization.md",
+      "status": "done",
+      "attempts": 1
+    },
+    {
+      "id": "4",
+      "file": "4-Interrupts-Timers-and-CPU-Protection.md",
+      "status": "done",
+      "attempts": 1
+    },
+    {
+      "id": "5",
+      "file": "5-Multiprocessor-Support.md",
+      "status": "done",
+      "attempts": 1
+    },
+    {
+      "id": "6",
+      "file": "6-Kernel-Threads.md",
+      "status": "done",
+      "attempts": 1
+    },
+    {
+      "id": "7",
+      "file": "7-Memory-Management.md",
+      "status": "done",
+      "attempts": 1
+    },
+    {
+      "id": "8",
+      "file": "8-Processes-and-System-Calls.md",
+      "status": "done",
+      "attempts": 1
+    },
+    {
+      "id": "9",
+      "file": "9-Files-Pipes-and-Console-I-O.md",
+      "status": "done",
+      "attempts": 1
+    },
+    {
+      "id": "10",
+      "file": "10-Networking.md",
+      "status": "done",
+      "attempts": 1
+    },
+    {
+      "id": "11",
+      "file": "11-Userspace-Runtime-and-SDK.md",
+      "status": "done",
+      "attempts": 1
+    },
+    {
+      "id": "12",
+      "file": "12-User-Programs.md",
+      "status": "done",
+      "attempts": 1
+    },
+    {
+      "id": "13",
+      "file": "13-QEMU-Test-Harnesses.md",
+      "status": "done",
+      "attempts": 1
+    },
+    {
+      "id": "14",
+      "file": "14-Ralph-Agent-Loop.md",
+      "status": "done",
+      "attempts": 1
+    },
+    {
+      "id": "15",
+      "file": "15-Glossary.md",
+      "status": "done",
+      "attempts": 1
+    },
+    {
+      "id": "2.1",
+      "file": "2-Build-System-and-Toolchain/2.1-Makefile-Targets-and-Kernel-Linking.md",
+      "status": "done",
+      "attempts": 1
+    },
+    {
+      "id": "2.2",
+      "file": "2-Build-System-and-Toolchain/2.2-TinyGo-Runtime-Patch.md",
+      "status": "done",
+      "attempts": 1
+    },
+    {
+      "id": "2.3",
+      "file": "2-Build-System-and-Toolchain/2.3-User-Program-Build-and-ELF-Embedding.md",
+      "status": "done",
+      "attempts": 1
+    },
+    {
+      "id": "2.4",
+      "file": "2-Build-System-and-Toolchain/2.4-Build-Time-Safety-Checks.md",
+      "status": "done",
+      "attempts": 1
+    },
+    {
+      "id": "2.5",
+      "file": "2-Build-System-and-Toolchain/2.5-Docker-Build-Environment.md",
+      "status": "done",
+      "attempts": 1
+    },
+    {
+      "id": "2.6",
+      "file": "2-Build-System-and-Toolchain/2.6-Compile-Time-Feature-Flags.md",
+      "status": "done",
+      "attempts": 1
+    },
+    {
+      "id": "3.1",
+      "file": "3-Boot-and-Kernel-Initialization/3.1-Multiboot-Entry-and-Long-Mode-Setup.md",
+      "status": "done",
+      "attempts": 1
+    },
+    {
+      "id": "3.2",
+      "file": "3-Boot-and-Kernel-Initialization/3.2-Kernel-Main-Initialization-Sequence.md",
+      "status": "done",
+      "attempts": 1
+    },
+    {
+      "id": "3.3",
+      "file": "3-Boot-and-Kernel-Initialization/3.3-Assembly-Primitives.md",
+      "status": "done",
+      "attempts": 1
+    },
+    {
+      "id": "3.4",
+      "file": "3-Boot-and-Kernel-Initialization/3.4-Boot-Self-Tests-and-Stack-Audit.md",
+      "status": "done",
+      "attempts": 1
+    },
+    {
+      "id": "4.1",
+      "file": "4-Interrupts-Timers-and-CPU-Protection/4.1-GDT-and-Task-State-Segments.md",
+      "status": "done",
+      "attempts": 1
+    },
+    {
+      "id": "4.2",
+      "file": "4-Interrupts-Timers-and-CPU-Protection/4.2-IDT-ISR-Stubs-and-Dispatch.md",
+      "status": "done",
+      "attempts": 1
+    },
+    {
+      "id": "4.3",
+      "file": "4-Interrupts-Timers-and-CPU-Protection/4.3-PIC-and-PIT.md",
+      "status": "done",
+      "attempts": 1
+    },
+    {
+      "id": "4.4",
+      "file": "4-Interrupts-Timers-and-CPU-Protection/4.4-LAPIC-Timer-and-IOAPIC.md",
+      "status": "done",
+      "attempts": 1
+    },
+    {
+      "id": "4.5",
+      "file": "4-Interrupts-Timers-and-CPU-Protection/4.5-Timed-Waits-with-afterTicks.md",
+      "status": "done",
+      "attempts": 1
+    },
+    {
+      "id": "4.6",
+      "file": "4-Interrupts-Timers-and-CPU-Protection/4.6-Fault-Handling-and-Panic-Output.md",
+      "status": "done",
+      "attempts": 1
+    },
+    {
+      "id": "5.1",
+      "file": "5-Multiprocessor-Support/5.1-Application-Processor-Discovery-and-Boot.md",
+      "status": "done",
+      "attempts": 1
+    },
+    {
+      "id": "5.2",
+      "file": "5-Multiprocessor-Support/5.2-Per-CPU-Data.md",
+      "status": "done",
+      "attempts": 1
+    },
+    {
+      "id": "5.3",
+      "file": "5-Multiprocessor-Support/5.3-Spinlocks-and-Lock-Ordering.md",
+      "status": "done",
+      "attempts": 1
+    },
+    {
+      "id": "5.4",
+      "file": "5-Multiprocessor-Support/5.4-IPIs-and-Kernel-Preemption.md",
+      "status": "done",
+      "attempts": 1
+    },
+    {
+      "id": "5.5",
+      "file": "5-Multiprocessor-Support/5.5-Uniprocessor-Kernel-with-SMP-Userspace.md",
+      "status": "done",
+      "attempts": 1
+    },
+    {
+      "id": "6.1",
+      "file": "6-Kernel-Threads/6.1-KernelThread-Types-and-Stack-Pool.md",
+      "status": "done",
+      "attempts": 1
+    },
+    {
+      "id": "6.2",
+      "file": "6-Kernel-Threads/6.2-Spawn-Park-Wake-and-Exit.md",
+      "status": "done",
+      "attempts": 1
+    },
+    {
+      "id": "6.3",
+      "file": "6-Kernel-Threads/6.3-Per-CPU-Scheduler.md",
+      "status": "done",
+      "attempts": 1
+    },
+    {
+      "id": "6.4",
+      "file": "6-Kernel-Threads/6.4-KEvent-and-Request-Queues.md",
+      "status": "done",
+      "attempts": 1
+    },
+    {
+      "id": "6.5",
+      "file": "6-Kernel-Threads/6.5-Hosting-Ring-3-Processes.md",
+      "status": "done",
+      "attempts": 1
+    },
+    {
+      "id": "7.1",
+      "file": "7-Memory-Management/7.1-Page-Allocator-and-Page-Mapping.md",
+      "status": "done",
+      "attempts": 1
+    },
+    {
+      "id": "7.2",
+      "file": "7-Memory-Management/7.2-Per-Process-Address-Spaces.md",
+      "status": "done",
+      "attempts": 1
+    },
+    {
+      "id": "7.3",
+      "file": "7-Memory-Management/7.3-Heap-and-Conservative-GC.md",
+      "status": "done",
+      "attempts": 1
+    },
+    {
+      "id": "8.1",
+      "file": "8-Processes-and-System-Calls/8.1-ELF-Loading.md",
+      "status": "done",
+      "attempts": 1
+    },
+    {
+      "id": "8.2",
+      "file": "8-Processes-and-System-Calls/8.2-Process-Lifecycle.md",
+      "status": "done",
+      "attempts": 1
+    },
+    {
+      "id": "8.3",
+      "file": "8-Processes-and-System-Calls/8.3-System-Call-Entry-and-Dispatch.md",
+      "status": "done",
+      "attempts": 1
+    },
+    {
+      "id": "8.4",
+      "file": "8-Processes-and-System-Calls/8.4-System-Call-Reference.md",
+      "status": "done",
+      "attempts": 1
+    },
+    {
+      "id": "8.5",
+      "file": "8-Processes-and-System-Calls/8.5-User-Signals-and-User-Preemption.md",
+      "status": "done",
+      "attempts": 1
+    },
+    {
+      "id": "9.1",
+      "file": "9-Files-Pipes-and-Console-I-O/9.1-In-Memory-File-System.md",
+      "status": "done",
+      "attempts": 1
+    },
+    {
+      "id": "9.2",
+      "file": "9-Files-Pipes-and-Console-I-O/9.2-File-Descriptors.md",
+      "status": "done",
+      "attempts": 1
+    },
+    {
+      "id": "9.3",
+      "file": "9-Files-Pipes-and-Console-I-O/9.3-Pipes.md",
+      "status": "done",
+      "attempts": 1
+    },
+    {
+      "id": "9.4",
+      "file": "9-Files-Pipes-and-Console-I-O/9.4-Keyboard-Input.md",
+      "status": "done",
+      "attempts": 1
+    },
+    {
+      "id": "9.5",
+      "file": "9-Files-Pipes-and-Console-I-O/9.5-VGA-and-Serial-Output.md",
+      "status": "done",
+      "attempts": 1
+    },
+    {
+      "id": "10.1",
+      "file": "10-Networking/10.1-PCI-Discovery-and-the-e1000-Driver.md",
+      "status": "done",
+      "attempts": 1
+    },
+    {
+      "id": "10.2",
+      "file": "10-Networking/10.2-Network-Services-and-RX-Dispatch.md",
+      "status": "done",
+      "attempts": 1
+    },
+    {
+      "id": "10.3",
+      "file": "10-Networking/10.3-Packet-Buffers-Helpers-and-Statistics.md",
+      "status": "done",
+      "attempts": 1
+    },
+    {
+      "id": "10.4",
+      "file": "10-Networking/10.4-Ethernet-and-ARP.md",
+      "status": "done",
+      "attempts": 1
+    },
+    {
+      "id": "10.5",
+      "file": "10-Networking/10.5-IPv4-and-ICMP.md",
+      "status": "done",
+      "attempts": 1
+    },
+    {
+      "id": "10.6",
+      "file": "10-Networking/10.6-UDP.md",
+      "status": "done",
+      "attempts": 1
+    },
+    {
+      "id": "10.7",
+      "file": "10-Networking/10.7-TCP.md",
+      "status": "done",
+      "attempts": 1
+    },
+    {
+      "id": "10.8",
+      "file": "10-Networking/10.8-Socket-System-Calls.md",
+      "status": "done",
+      "attempts": 1
+    },
+    {
+      "id": "11.1",
+      "file": "11-Userspace-Runtime-and-SDK/11.1-Program-Startup-and-Runtime-Hooks.md",
+      "status": "done",
+      "attempts": 1
+    },
+    {
+      "id": "11.2",
+      "file": "11-Userspace-Runtime-and-SDK/11.2-The-gooos-SDK-Package.md",
+      "status": "done",
+      "attempts": 1
+    },
+    {
+      "id": "12.1",
+      "file": "12-User-Programs/12.1-Shell.md",
+      "status": "done",
+      "attempts": 1
+    },
+    {
+      "id": "12.2",
+      "file": "12-User-Programs/12.2-Modal-Text-Editor.md",
+      "status": "done",
+      "attempts": 1
+    },
+    {
+      "id": "12.3",
+      "file": "12-User-Programs/12.3-Tiny-C-Interpreter.md",
+      "status": "done",
+      "attempts": 1
+    },
+    {
+      "id": "12.4",
+      "file": "12-User-Programs/12.4-File-and-Process-Utilities.md",
+      "status": "done",
+      "attempts": 1
+    },
+    {
+      "id": "12.5",
+      "file": "12-User-Programs/12.5-Network-Programs.md",
+      "status": "done",
+      "attempts": 1
+    },
+    {
+      "id": "12.6",
+      "file": "12-User-Programs/12.6-Concurrency-and-Scheduling-Probes.md",
+      "status": "done",
+      "attempts": 1
+    },
+    {
+      "id": "13.1",
+      "file": "13-QEMU-Test-Harnesses/13.1-Harness-Conventions-and-the-Release-Gate.md",
+      "status": "done",
+      "attempts": 1
+    },
+    {
+      "id": "13.2",
+      "file": "13-QEMU-Test-Harnesses/13.2-SMP-and-Preemption-Harnesses.md",
+      "status": "done",
+      "attempts": 1
+    },
+    {
+      "id": "13.3",
+      "file": "13-QEMU-Test-Harnesses/13.3-Shell-and-Keyboard-Harnesses.md",
+      "status": "done",
+      "attempts": 1
+    },
+    {
+      "id": "13.4",
+      "file": "13-QEMU-Test-Harnesses/13.4-Sleep-and-Goroutine-Probe-Harnesses.md",
+      "status": "done",
+      "attempts": 1
+    },
+    {
+      "id": "13.5",
+      "file": "13-QEMU-Test-Harnesses/13.5-Network-and-TCP-Harnesses.md",
+      "status": "done",
+      "attempts": 1
+    },
+    {
+      "id": "10.7.1",
+      "file": "10-Networking/10.7-TCP/10.7.1-TCP-Connections-and-State-Machine.md",
+      "status": "done",
+      "attempts": 1
+    },
+    {
+      "id": "10.7.2",
+      "file": "10-Networking/10.7-TCP/10.7.2-TCP-Segments-and-Checksums.md",
+      "status": "done",
+      "attempts": 1
+    },
+    {
+      "id": "10.7.3",
+      "file": "10-Networking/10.7-TCP/10.7.3-TCP-Retransmission-and-RTT-Estimation.md",
+      "status": "done",
+      "attempts": 1
+    },
+    {
+      "id": "10.7.4",
+      "file": "10-Networking/10.7-TCP/10.7.4-TCP-Flow-Control.md",
+      "status": "done",
+      "attempts": 1
+    },
+    {
+      "id": "10.7.5",
+      "file": "10-Networking/10.7-TCP/10.7.5-TCP-Congestion-Control.md",
+      "status": "done",
+      "attempts": 1
+    }
+  ]
+}
