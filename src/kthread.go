@@ -38,12 +38,20 @@ const (
 //	offset 0:  SavedRSP uintptr
 //	offset 8:  State    uint32
 //	offset 12: OwnerCPU uint32
+//	offset 16: InterruptDepth uint32
+//	offset 20: SyscallDepth   uint32
 //
 // checkKernelThreadOffset() asserts these at boot.
 type KernelThread struct {
-	SavedRSP uintptr // offset 0:  parked RSP
+	SavedRSP uintptr // offset 0:  parked RSP, 0 while running
 	State    uint32  // offset 8:  KState
 	OwnerCPU uint32  // offset 12: last / current CPU index
+
+	// The PerCPU depth counters as they were when the thread was
+	// switched out on an AP; kschedSwitch puts them back on whichever
+	// AP resumes it.
+	InterruptDepth uint32 // offset 16
+	SyscallDepth   uint32 // offset 20
 
 	// ---- Go-only fields ----
 
@@ -113,9 +121,11 @@ const kernelStackCanary uintptr = 0xC0DE57AC4CA11ADE
 // keeping them named Go constants lets checkKernelThreadOffset()
 // verify them.
 const (
-	kthreadOffSavedRSP = 0
-	kthreadOffState    = 8
-	kthreadOffOwnerCPU = 12
+	kthreadOffSavedRSP       = 0
+	kthreadOffState          = 8
+	kthreadOffOwnerCPU       = 12
+	kthreadOffInterruptDepth = 16
+	kthreadOffSyscallDepth   = 20
 )
 
 // checkKernelThreadOffset panics if the Go struct layout drifts
@@ -132,6 +142,12 @@ func checkKernelThreadOffset() {
 	}
 	if uintptr(unsafe.Pointer(&kt.OwnerCPU))-base != kthreadOffOwnerCPU {
 		kthreadOffsetPanic("OwnerCPU")
+	}
+	if uintptr(unsafe.Pointer(&kt.InterruptDepth))-base != kthreadOffInterruptDepth {
+		kthreadOffsetPanic("InterruptDepth")
+	}
+	if uintptr(unsafe.Pointer(&kt.SyscallDepth))-base != kthreadOffSyscallDepth {
+		kthreadOffsetPanic("SyscallDepth")
 	}
 }
 
