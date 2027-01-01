@@ -45,6 +45,8 @@ stack_top:
      * from corrupting page table entries. */
     .section .pagetables, "aw", @nobits
     .align 4096
+    .global boot_pml4                /* kschedSwitch returns to it */
+boot_pml4:
 pml4:
     .skip 4096                       /* 1 x PML4 table */
 pdp:

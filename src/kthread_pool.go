@@ -52,6 +52,8 @@ func kthreadPoolAlloc() *KernelThread {
 		t.SavedRSP = 0
 		t.State = 0
 		t.OwnerCPU = 0
+		t.InterruptDepth = 0
+		t.SyscallDepth = 0
 		t.Entry = nil
 		t.WakeLink = nil
 		t.ParkLock = nil
