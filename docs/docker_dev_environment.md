@@ -60,13 +60,13 @@ There are two options:
 ### Option A: download the prebuilt tarball (recommended)
 
 A prebuilt gzip-compressed image tarball is hosted at
-`https://ryogird.net/dist/gooos-dev.tar.gz`. Skip the local
+`https://ryogrid.net/dist/gooos-dev.tar.gz`. Skip the local
 build (~5 minutes plus apt + tinygo download time) by
 loading it directly — `docker load` reads gzip-compressed
 streams transparently:
 
 ```bash
-wget https://ryogird.net/dist/gooos-dev.tar.gz
+wget https://ryogrid.net/dist/gooos-dev.tar.gz
 docker load -i gooos-dev.tar.gz
 docker images gooos-dev      # confirm the image is loaded
 ```

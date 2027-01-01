@@ -183,7 +183,7 @@ against apt-repo / TinyGo-release decay), gooos ships a
 [`Dockerfile`](Dockerfile) at the project root that bundles
 all of the above on top of `ubuntu:24.04`. A prebuilt image
 tarball is hosted at
-[`https://ryogird.net/dist/gooos-dev.tar.gz`](https://ryogird.net/dist/gooos-dev.tar.gz)
+[`https://ryogrid.net/dist/gooos-dev.tar.gz`](https://ryogrid.net/dist/gooos-dev.tar.gz)
 for users who want to skip the local build step. See
 **[docs/docker_dev_environment.md](docs/docker_dev_environment.md)**
 for the full walkthrough — image acquire (load or build),
