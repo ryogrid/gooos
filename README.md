@@ -1,48 +1,27 @@
 # gooos
 
-An experimental x86_64 operating system written in **Go (TinyGo) + GNU assembly**. The kernel runs on a **custom kernel-thread scheduler under TinyGo `scheduler=none`** (`gc=conservative`) — service loops, IPC consumers, and every Ring-3 process host are gooos kernel threads (`kschedSpawn`); IPC is via the gooos `udpDgramQueue` / `fsReqQueue` MPSC primitives + the single-shot `KEvent`; no Go `chan` / `select` / `go` keyword in `src/*.go` (M5.2 invariant). Cross-CPU dispatch via per-CPU FIFO queues + work-stealing + an LAPIC wake IPI on remote-`kschedPush`. Assembly is used only where the CPU demands it.
+An experimental x86_64 operating system written in **Go (TinyGo) + GNU assembly**. It boots from GRUB into an interactive shell, runs each user program in its own Ring 3 address space, schedules user programs on several CPUs, and has its own TCP/IP stack.
+
+The kernel is built with TinyGo's `scheduler=none` and `gc=conservative`. In place of goroutines it has its own preemptive kernel threads (`src/kthread*.go`), and assembly is used only where the CPU demands it.
 
 ![gooos mascot](gooos_mascot2.png)
 
-## Progress
+## Features
 
-| Milestone | Status | Description |
-|---|---|---|
-| Boot to VGA output | Done | Multiboot 1 boot, 32→64-bit transition, VGA text output |
-| Heap allocation | Done | 4 MiB heap via linker-defined region, bump allocator, `make`/`append`/`new` working |
-| Serial output (COM1) | Done | `outb`/`inb` assembly stubs, COM1 at 115200 baud 8N1, `serialPrintln()` direct-UART writes |
-| IDT + interrupt handlers | Done | 256-entry IDT, ISR assembly stubs with Go dispatcher, PIC 8259A remap (IRQs → vectors 32-47) |
-| PIT / timer | Done | PIT channel 0 at 100 Hz, global tick counter, drives `sleepTicks` for `time.Sleep` |
-| PS/2 keyboard driver | Done | IRQ1 handler, scancode set 1 → ASCII, lock-free SPSC ring buffer drained directly by blocking stdin readers |
-| Virtual memory management | Done | Page fault handler, `mapPage`/`unmapPage` with 4 KiB granularity, bump + LIFO free stack with `allocPagesContig` for kernel stacks |
-| Scheduler | Done (preemptive, Route C M5.2) | **gooos kernel-thread scheduler** under TinyGo `scheduler=none` — every long-lived loop is a `KernelThread` dispatched by `kschedLoop` / `kschedLoopOnce` (BSP) / `kschedLoopRing3Only` (AP, M7). Per-CPU FIFO ready queues split into a **service tier** (`kschedQueues[0]`) and a **Ring-3 tier** (`kschedQueuesRing3[0..N-1]`, M7). Park primitives: `KEvent.Wait` / `kschedTimedPark` (no `chan` recv in `src/*.go`). **Preemption** (feature 2.1, unchanged): BSP's 100 Hz LAPIC timer broadcasts preempt-IPI vector `0xFB` to every CPU; each AP's `handlePreemptIPI` (`src/goroutine_irq.go`) safe-point-checks then calls `kschedYield()` — which under M7 routes Ring-3 hosts back through `kschedPushRing3` so they re-dispatch on their AP. Ring-3 user goroutines (intra-process) still preempted via kernel-delivered SIGALRM (feature 2.2, `impldoc/preempt_user_goroutines.md`). TSS.RSP0 + CR3 reinstalled on every park-then-resume by `kthreadResumeRing3Ctx` (`src/kthread_ring3.go`) — cross-CPU safe by design. Design: `impldoc/no_goroutine_kernel_design/02_kernel_thread_runtime.md` + `04_preemption_and_isr.md`. |
-| Userspace | Done | Ring 3 execution via `iretq`, TSS for privilege transitions, `int 0x80` syscall interface (39 syscalls — see the Syscall ABI row below); **each user process is a `ring3Wrapper` kernel thread** (`kschedSpawnRing3Wrapper` for exec'd children, `kschedSpawnRing3WrapperOnBSP` for the boot shell). M7 round-robins exec'd children onto AP queues (`kschedQueuesRing3[1..N-1]`); boot shell stays BSP-pinned. User-side TinyGo runtime keeps `scheduler=tasks` (cooperative, intra-process) — INVARIANT K5. User-level goroutines preemptive via kernel-delivered SIGALRM (feature 2.2). |
-| Filesystem | Done | In-memory flat filesystem: `Create`/`Write`/`Read`/`List`/`Delete` (32 entries, 256 KiB each). Served by **`fsTask` kernel thread** (BSP-pinned via `kschedSpawnAt("fsTask", fsTask, 0)` per M6/M7 R1) over the **`fsReqQueue` MPSC primitive** (`src/kthread_queue.go`, rank 13) + per-request `KEvent` for the response. AP-resident user processes that call `gooos.ReadFile` enqueue a request, park on `KEvent.Wait`, BSP `fsTask` dispatches and `Signal`s — cross-CPU wake via `kschedPushRing3` + `gooosWakeupCPU` IPI (`0xFC`). |
-| SMP | Done (M7 — userspace SMP on APs, kernel uniprocessor on BSP) | **M6 (`uniprocessorKernel = true`):** the gooos kernel itself runs as a uniprocessor on BSP. All service kthreads (`fsTask`, `timerDispatcher`, `netRxLoop`, `udpEcho`, `tcpRTOScanner`, `tcpEcho`, `netDiagLoop`, etc.) are BSP-pinned via `kschedSpawnAt("...", 0)` (R1+R2). The cross-CPU `kschedSwitch` PF that broke `make run-smp` keyboard input pre-M6 is structurally eliminated. **M7 (`userspaceSMP = true`):** Ring-3 user processes dispatch on APs in parallel via the new sibling `kschedQueuesRing3[cpu]` tier. `kschedSpawnRing3Wrapper` round-robins exec'd children onto `kschedQueuesRing3[1..numCoresOnline-1]`; each AP runs `kschedLoopRing3Only(cpuID())` from `apSchedulerEntry` (`src/smp.go`). `kschedStealRing3` allows AP↔AP load-balance on empty queue (BSP excluded as steal source per R6 — protects the boot-shell). Cross-CPU wake on every Ring-3 host push uses `gooosWakeupCPU` (vector `0xFC`) so APs leave `sti; hlt;` idle. **What's still BSP-only**: all hardware interrupts (PIT IRQ0, PS/2 IRQ1, e1000 IRQ11) via PIC pass-through; `netRxLoop` and TCP/UDP service kthreads. Toggle off via `userspaceSMP = false` in `src/preempt_config.go` to revert to pure M6. New gating harness `scripts/test_ring3_distribution.sh` (≥1 marker on cpu != 0). Design: `impldoc/no_goroutine_kernel_design/14_uniprocessor_kernel.md` (M6, U1..U10) + `15_userspace_smp_on_aps.md` (M7, R1..R13). |
-| Kernel IPC primitives | Done (Route C M3) | `KEvent` (single-shot one-to-many wait/signal, `src/kthread_event.go`), `fsReqQueue` / `udpDgramQueue` (bounded MPSC, `src/kthread_queue.go`), `kschedTimedPark` (1-tick timer-driven park, `src/afterticks.go`), `ring3StackPool` (spinlock free-bitmap after M6.fix-1, `src/ring3_pool.go`). **No `chan` / `select` / `go` keyword in `src/*.go`** (M5.2 invariant; `make lint` enforces). The pre-Route-C native-`chan` `fsReqCh` / `exitCh` are gone. Design: `impldoc/no_goroutine_kernel_design/03_sync_primitives.md`. |
-| Syscall ABI | Done | 39-syscall register-based dispatch (all numbered). Base set: `sys_exit`, `sys_write`, `sys_read`, `sys_exec`, `sys_fs_read/write/list`, `sys_yield`, `sys_sleep`, `sys_getargs`, `sys_sbrk`, `sys_vga_clear`, `sys_open`, `sys_close`, `sys_dup2`, `sys_spawn`, `sys_wait`, `sys_pipe`, `sys_read_key`, `sys_vga_write_at`, `sys_vga_set_cursor`, `sys_getcpuid`. Net stack adds `sys_socket`/`sys_bind`/`sys_sendto`/`sys_recvfrom`/`sys_net_config`/`sys_sendto_bcast` (Phase 5) and `sys_listen`/`sys_accept`/`sys_connect`/`sys_tcp_send`/`sys_tcp_recv`/`sys_shutdown` (TCP phases). Preempt+shell batch adds `sys_waitpid` (#34, WNOHANG-only non-blocking wait; feature 2.4), `sys_sigaction` (#35, register SIGALRM handler; feature 2.2), `sys_sigreturn` (#36, restore context after SIGALRM; feature 2.2), `sys_listprocs` (#37, process-table snapshot; feature 2.5) and `sys_shell_ready` (#38, event-driven startup gate for preempt fanout). |
-| ELF64 loader | Done | Parse ELF64 headers, map PT_LOAD segments, per-process page tracking, parent page save/restore for exec |
-| BusyBox-style shell | Done | Interactive shell (`sh.elf`) with built-in commands (help, echo, clear, exit) and external ELF commands (ls, cat, wc, hello, fdprobe, goprobe, gochan, tinyc, edit, ps, cpuhog, markerprint, plus net-stack demos `udpecho`, `dhcp`, `tcpecho`, `tcpcli`, `wget`, `smpprobe`) compiled with TinyGo; supports `<`/`>`/`>>` redirection, N-stage `\|` pipes, and `&` background execution with a 16-slot jobs table (feature 2.4, `impldoc/shell_background_jobs.md`). `ps` enumerates the process table via `sys_listprocs` (feature 2.5, `impldoc/shell_ps_command.md`). Deterministic SMP shell-command probing can be enabled with `runSMPProbeShellTest` and exercised by `scripts/test_smp_shell_smpprobe.sh`. |
-| File descriptor table | Done | Per-process `Process.fds [16]` of `FileDesc`; `consoleStdin` / `consoleStdout` / `fileFd` / `pipeReader` / `pipeWriter` / `socketFd` impls; inheritance on exec; refcounted close on pipe ends |
-| Shell redirection | Done | `cmd > file`, `cmd >> file`, `cmd < file` via shell-side `Open` + `Dup2` + `Close` dance; parser in `user/cmd/sh/parse.go` |
-| Concurrent pipes | Done | `cmd1 \| cmd2 \| ...` — N-stage pipelines; kernel `pipe` backed by a 4 KiB `chan byte`; writer-close → reader-EOF, reader-close → writer-EPIPE; stages run on their own per-process PML4s |
-| Multi-process | Done | Per-process PML4 sharing kernel PDP[0] with boot; CR3 swap on every goroutine resume via `gooosOnResume` (cached `gInfo.proc` for nosplit safety); `sys_spawn` + `sys_wait` for async exec; foreground-only stdin |
-| ISR-safety lint | Done | `make lint` — AST walker (`scripts/lint_isr.go`) flags string-concat, channel ops, `go` statements, and runtime allocations inside ISR-reachable functions; runs as a `make build` prereq |
-| Global-layout verification | Done | `make verify-globals` — asserts every TinyGo runtime queue (`runqueue`, `sleepQueue`, `timerQueue`) lands inside `_globals_start..end` so `findGlobals` covers it; `make build` prereq |
-| Ring-3 stack pool | Done | Each Ring-3 process draws an 8 KiB kernel stack from `ring3StackPool` (`src/ring3_pool.go`); slot returns on `processExit` so per-exec heap leak shrinks from ~8 KiB to ~1 KiB |
-| Allocation-free fatal handlers | Done | `handlePageFault`/`handleDivisionError` format CR2/RIP/errcode into a `.bss` `panicHexBuf` via no-alloc `appendHex`/`appendStr` helpers (`src/panic.go`); `//go:nosplit` |
-| Stack-overflow diagnostic | Done | Patched `task.Pause()` calls `gooosStackOverflow(t)` on canary mismatch — prints task pointer + stack-top + canary address before halting, no allocation |
-| Boot stack-size audit | Done | `stackSizeAudit()` (gated by `const runStackAudit`) reports per-goroutine high-water-mark usage on serial; off in release builds |
-| `time.After` replacement | Done | `afterTicks(d uint64) <-chan struct{}` in `src/afterticks.go` — local stand-in because the TinyGo `time` package needs SSE we keep disabled. Backed by a **single-dispatcher timer wheel** (one long-lived goroutine draining a fixed-size `[256]timerEntry` list under lock-rank 12) so repeated callers no longer allocate per-call `Task` structs in the patched TinyGo runtime. |
-| Raw keyboard input | Done | `sys_read_key` (syscall 18) delivers single keystrokes with modifier flags (Shift/Ctrl/Alt) and extended-key prefix (arrow keys, Home/End/Delete). Keyboard driver (`src/keyboard.go`) tracks Ctrl + Alt make/break and consumes 0xE0 prefix. Backward compatible with line-buffered `sys_read` |
-| VGA cell + cursor control | Done | `sys_vga_write_at` (19) writes a character with color attribute at (row, col); `sys_vga_set_cursor` (20) programs the hardware cursor via CRT controller. Enables full-screen editors and TUI programs |
-| Text editor (vi-like) | Done | `edit.elf` — modal text editor with Normal/Insert/Command modes. Navigate with h/j/k/l or arrow keys, insert text with `i`/`a`/`o`, save with `:w`, quit with `:q`. 5 Go source files under `user/cmd/edit/`. See `impldoc/editor_overview.md` |
-| Tiny C interpreter | Done | `tinyc.elf` — tree-walking interpreter for a C-subset language (int-only, 1D arrays, functions, if/else/while/for, println). Hand-written recursive-descent parser + AST evaluator, ~1000 lines of Go. Invoked from the shell as `$ tinyc program.tc`. See `impldoc/tinyc_interpreter.md` for the design |
-| Userspace goroutines & channels | Done | Ring-3 user binaries run on their own TinyGo `scheduler=tasks` runtime — native `go func()`, `chan`, `select`, and `time.Sleep` work inside a user process. Build-tag split (`kernelspace` on `src/target.json`) keeps the kernel and user runtime bodies disjoint; `user/gooos/runtime_hooks.go` supplies the Ring-3-safe `gooosOnResume` / `gooosStackOverflow`. `int 0x80` now runs through a Ring-3 trap gate so blocking syscalls (`sys_read`, `sys_sleep`, `sys_wait`) keep PIT/keyboard IRQ delivery live while parked. `sys_sleep` routes through `afterTicks` on the kernel side so a sleeping user process no longer holds the CPU. Proven by `user/cmd/goprobe/main.go` and demonstrated interactively by `user/cmd/gochan/main.go` — a stable pipeline + `select` demo (`$ gochan`) with shell-sequence harness at `tmp/test_smp_shell_sequence.sh`. See `impldoc/userspace_goroutines_overview.md` for the design set |
-| Userspace conservative GC | Done | `user/target.json` now runs `gc=conservative` (was `leaking`). User binaries gain `_globals_start`/`_globals_end` brackets + synthetic `__ehdr_start` Elf64 header in `user/rt0.S` so TinyGo's `findGlobals()` can locate root-scan ranges at runtime; `tinygo_scanCurrentStack` ported into `user/runtime_asm_amd64.S` for stack scanning. Per-process 1 MiB fixed heap (`.heap @nobits` section, `user/linker_user.ld`) with `Process.HeapLimit` + `sysSbrkHandler` ceiling (`userHeapLimit = 2 MiB`) prevents runaway `sys_sbrk`. `maxFileData` bumped to 256 KiB to absorb ~13–17 KiB of per-binary GC overhead. `fib(10)` in Tiny C now works (177 recursive frames reclaim cleanly); long-running user programs no longer leak. See `impldoc/userspace_conservative_gc_*.md` |
-| Networking stack (e1000 + UDP/IP/Ethernet) | Done (Phases 1-4) | **Bare-metal TCP/IP stack over the Intel 82540EM NIC.** PCI bus scan + BAR0 MMIO mapping (`src/pci.go`, `src/e1000.go`); 64 RX / 32 TX legacy descriptors on contiguous DMA pages; static IP config (10.0.2.15/24, gw 10.0.2.2) matching QEMU slirp defaults. ARP cache 16 entries (LRU) with `arpResolve` 2-sec timeout via `afterTicks` (`src/arp.go`); IPv4 parse/build with ones-complement checksum (`src/ipv4.go`); ICMP echo reply (`src/icmp.go`); UDP with 8-entry bind table + pseudo-header checksum + kernel echo server on port 7 (`src/udp.go`). RX path is a single long-lived `netRxLoop` goroutine (polling `drainRxRing` + `runtime.Gosched`); the `e1000` ISR sets `rxReadyFlag` and updates `lastICR` / `e1000IRQCount` counters. 128×2048-byte buffer pool (`src/netbuf.go`); 18-counter `NetStats` + `netDiag` dumps at boot+5 s and every ~10 s afterwards via the `afterTicks` timer wheel (`src/netstats.go`, `src/net.go`). Verified end-to-end under `make run-net`: ICMP echo-reply self-test passes; host `nc -u 127.0.0.1 9999` round-trips through kernel echo server via hostfwd. Socket syscall API + userspace DHCP client land in Phase 5 below (`impldoc/net_socket_api.md`, `impldoc/net_dhcp_client.md`). See `impldoc/net_overview.md` and `pasttodos/TODO_NET1.md` |
-| Socket API + DHCP client (Phase 5) | Done | **Ring-3 socket API over UDP + a from-scratch DHCP client.** Six new syscalls (22-27: `sys_socket`, `sys_bind`, `sys_sendto`, `sys_recvfrom`, `sys_net_config`, `sys_sendto_bcast`) in `src/netsock.go` — AF_INET + SOCK_DGRAM only; `socketFd` is a `FileDesc` backend owning a cap=16 receive channel that `udpBindWithChannel` hooks into the UDP dispatch. `sys_recvfrom` extends the design-doc ABI with `R8 = timeout_ticks` (0 = block forever) so clients can give up gracefully. User-space pointers are bounds-checked (`>= 0x40000000`) before every dereference. Ephemeral port ≡ 0 when the socket is unbound. `sys_sendto_bcast` routes through `udpSendRaw` with forced src 0.0.0.0 and broadcast MAC/IP — DHCP-specific path. Userspace SDK (`user/gooos/net.go`) exposes `Socket`/`Bind`/`UDPSendTo`/`UDPRecvFromTimeout`/`UDPSendBroadcast` + `GetIP`/`SetIP`/`GetNetmask`/`SetNetmask`/`GetGateway`/`SetGateway`/`GetDNS`/`SetDNS`/`GetMAC`/`ApplyNetConfig` + `IPv4`/`FormatIP`/`FormatMAC` helpers, with a 5-arg `syscall5` assembly stub in `user/rt0.S`. Two new userspace programs: `udpecho.elf` (20-line echo server on UDP 17 — smoke test) and `dhcp.elf` (RFC 2131 DORA client, ~330 LOC). Kernel `ipv4Handle` now accepts limited (255.255.255.255) and subnet-directed broadcast so DHCP can actually receive the OFFER. Verified under QEMU slirp: `dhcp` completes the full Discover→Offer→Request→Ack exchange against the built-in DHCP server, applies the lease (10.0.2.15 / 255.255.255.0 / gw 10.0.2.2 / DNS 10.0.2.3) via `sys_net_config`, and persists `/network.conf` readable via `cat network.conf`. See `impldoc/net_socket_api.md`, `impldoc/net_dhcp_client.md`, and `pasttodos/TODO_NET2.md` |
-| TCP stack (Phases TCP-1..TCP-5) | Done | **Full-duplex reliable byte-stream transport with RFC 5681 congestion control and a Ring-3 `SOCK_STREAM` socket API.** IP protocol 6 demux into `tcpHandle` (`src/ipv4.go`) feeds a fixed 16-entry Transmission Control Block pool (`src/tcp.go`) with 8 KiB×2 per-TCB ring buffers (`tcpRingBuf`); RFC 793 eleven-state machine (LISTEN / SYN_SENT / SYN_RECEIVED / ESTABLISHED / FIN_WAIT_1 / FIN_WAIT_2 / CLOSE_WAIT / CLOSING / LAST_ACK / TIME_WAIT / CLOSED) with in-any-state RST abort. Per-TCB retransmission queue (`src/tcp_retx.go`, 64-entry ring) driven by a single-goroutine kernel-wide scanner that polls every 50 ms for expired RTO / TIME_WAIT / persist / delayed-ACK deadlines. RFC 6298 SRTT / RTTVAR / RTO estimator (`src/tcp_rtt.go`, fixed-point ×8 / ×4 scaling) with Karn's rule; RFC 5681 slow start + congestion avoidance + 3-dup-ACK fast retransmit + RTO-triggered cwnd collapse (`src/tcp_cc.go`). RFC 1122 SWS avoidance + RFC 793 §3.9 snd-window update guard in a shared `tcpAckUpdate` helper (`src/tcp_flow.go`). Lock-ordering extended to ranks 9 (`tcbTableLock`) / 10 (`tcpListenLock`) / 11 (`tcpTimerLock`); rank 12 (`timerListLock` / `afterTicks` wheel) sits above them. Six new syscalls 28-33 (`sys_listen`, `sys_accept`, `sys_connect`, `sys_tcp_send`, `sys_tcp_recv`, `sys_shutdown`) in `src/netsock.go`; `socketFd` extended with a kind discriminant so UDP and TCP sockets share the `FileDesc` fd table; `userBufInRange` gates every user-memory pointer. Userspace SDK adds `TCPSocket`/`TCPListen`/`TCPAccept`/`TCPConnect`/`TCPSend`/`TCPSendAll`/`TCPRecv`/`TCPShutdown` to `user/gooos/net.go` (no new `syscallN` stubs needed). Two new demo binaries: `tcpecho.elf` (Ring-3 echo server on port 8081 with goroutine-per-connection) and `tcpcli.elf` (argv `ip port message` active-open client). Verified end-to-end under `make run-net`: host `nc 127.0.0.1 10080` round-trips through the kernel TCP echo server on guest port 8080 (3-way handshake + data + peer-FIN + LAST_ACK → CLOSED) at any idle duration (15 s / 30 s / 60 s / 120 s / 300 s all PASS via `scripts/test_tcp_longidle.sh`). Phase 1-5 regression (UDP echo + DHCP DORA) continues to pass. See `impldoc/net_tcp_*.md` (nine design docs), `pasttodos/TODO_NET3.md`, and `TODO_NET4.md` (the late-timing RX stall fix). |
+| Area | What is there |
+|---|---|
+| Boot | Multiboot 1 via GRUB, 32→64-bit transition, SMP bring-up with INIT-SIPI-SIPI (up to 17 CPUs) |
+| Memory | 4-level paging with one PML4 per process, page allocator with a free stack, 4 MiB kernel heap under TinyGo's conservative GC |
+| Interrupts and timers | 256-entry IDT, PIC pass-through to CPU 0, 100 Hz PIT and LAPIC timers, IPIs for wake-up (`0xFC`) and preemption (`0xFB`) |
+| Kernel threads | `KernelThread` with per-CPU FIFO queues, park/wake through `KEvent`, timed park, and bounded request queues. Kernel services run on CPU 0 only |
+| SMP userspace | Programs started from the shell are spread over the other CPUs, which steal work from each other when idle. Preempted every 10 ms. The shell stays on CPU 0 |
+| Processes and syscalls | ELF64 loader, Ring 3 via `iretq`, 39 system calls through `int 0x80`, 16 file descriptors per process, `exec` / `spawn` / `wait` / `waitpid` |
+| Filesystem | In-memory and flat: 32 files of up to 256 KiB each. Contents are lost at power-off |
+| Console | Serial (COM1) and VGA text output, PS/2 keyboard with modifier and arrow keys, cell and cursor control for full-screen programs |
+| Shell | `<` / `>` / `>>` redirection, pipelines, `&` background jobs, and more than 20 external programs, including a vi-like editor (`edit`), a Tiny C interpreter (`tinyc`), and `ps` |
+| User runtime | Go programs with goroutines, channels, `select`, `time.Sleep`, and a conservative GC (1 MiB heap per process), on a small SDK in `user/gooos/` |
+| Networking | Intel e1000 driver, ARP, IPv4, ICMP echo, UDP, and TCP with retransmission, flow control, and congestion control. Socket API for user programs, DHCP client, and a small HTTP downloader (`wget`) |
+| Build-time checks | `make lint` rejects allocation and channel use in interrupt handlers. `make verify-globals` checks that the GC can see the scheduler's globals |
 
 ## Running the demos
 
@@ -68,17 +47,14 @@ shell prompt is the fastest starting point — see the
 
 Go cannot express certain CPU-level operations. These remain in assembly:
 
-- **Boot bootstrap** (`boot.S`): Multiboot header, 32→64-bit mode switch, page table setup, GDT load
-- **ISR stubs** (`isr.S`): 256 interrupt entry points — save registers, bump `gooos_in_interrupt_depth`, call Go dispatcher, decrement, `iretq`
-- **TinyGo task context switch** (`task_stack_amd64.S`): `tinygo_startTask` / `tinygo_swapTask` — imported byte-equivalent from TinyGo's runtime because `tinygo build -o *.o` does not assemble `.S` itself
-- **TinyGo runtime longjmp** (`runtime_asm_amd64.S`): `tinygo_longjmp` — same reason as above
-- **Ring 3 trampolines** (`switch.S`): `taskReturnHalt` safety net + `elfExecTrampolineAddr` legacy hook (both shrinking targets)
-- **AP trampoline** (`trampoline.S`): 16-bit real-mode → 32-bit → 64-bit mode transition for SMP
-- **Port I/O & CPU control** (`stubs.S`): `outb`/`inb`, `cli`/`sti`/`hlt`, `lidt`/`lgdt`/`ltr`, `invlpg`, CR2 read / CR3 read+write (`readCR3`, `writeCR3`), `memcpy`/`memmove`/`memset`, `jumpToRing3`, `readFlags`/`restoreFlags`, `tinygo_scanCurrentStack`
-- **Synthetic ELF header** (`stubs.S`): Fake `__ehdr_start` in `.rodata` for GC's `findGlobals()`
-- **Keyboard IRQ ring** (`isr.S`, `keyboard_irq.go`): `.bss` head/tail/slot storage is assembled as 32-bit naturally-aligned mov's; x86-TSO makes the writes visible to blocking stdin readers without fences
-- **User startup** (`user/rt0.S`): `_start`, syscall wrappers (`syscall0`-`syscall5`), TinyGo runtime stubs (`mmap`, `write`, `abort`, `memcpy`, `memset`)
-- **User task context switch + longjmp** (`user/task_stack_amd64.S`, `user/runtime_asm_amd64.S`): `tinygo_startTask` / `tinygo_swapTask` / `tinygo_longjmp` — byte-equivalent imports of TinyGo runtime asm, needed once the user target flipped to `scheduler=tasks`. Same `tinygo build -o *.o` restriction as the kernel side
+- **Boot** (`boot.S`): Multiboot header, 32→64-bit mode switch, page table setup, GDT load
+- **AP trampoline** (`trampoline.S`): 16-bit real mode → 32-bit → 64-bit for the other CPUs
+- **Interrupt stubs** (`isr.S`): 256 entry points that save registers, update the per-CPU depth counters, call the Go dispatcher, and `iretq`
+- **Kernel-thread switch** (`kthread_switch.S`): saves and restores a `KernelThread`, including the hand-over between CPUs
+- **Port I/O, CPU control, and spinlocks** (`stubs.S`): `outb`/`inb`, `cli`/`sti`/`hlt`, control registers, MSRs, `memcpy`/`memset`, `jumpToRing3`, `spinlockAcquire`/`spinlockRelease`
+- **Synthetic ELF header** (`stubs.S`): fake `__ehdr_start` that the GC's `findGlobals()` reads
+- **User startup** (`user/rt0.S`): `_start` and the system call wrappers
+- **TinyGo runtime assembly** (`task_stack_amd64.S`, `runtime_asm_amd64.S`, in both `src/` and `user/`): copies of TinyGo's own files, needed because `tinygo build -o *.o` does not assemble them
 
 ## Architecture
 
@@ -119,22 +95,22 @@ Go cannot express certain CPU-level operations. These remain in assembly:
                               |  - Load sh.elf → Ring 3 shell (BSP)         |
                               +----------------------------------------------+
                                                      |
-                                          (M5.2 scheduler=none; M6 uniprocessor kernel; M7 userspace SMP)
+                                          (kernel work on the BSP, user programs on the APs)
                                                      |
                                                      v
-+======================== BSP (CPU 0) =========================+    +========= AP 1..N-1 (M7 userspace SMP) =========+
++======================== BSP (CPU 0) =========================+    +============== AP 1..N-1 (Ring 3) ==============+
 |                                                              |    |                                                |
-|  ┌──── kschedQueues[0] (service tier, BSP-only, R1+R2) ───┐  |    |  ┌──── kschedQueuesRing3[ap] (Ring-3 only) ──┐  |
+|  ┌──── kschedQueues[0] (service tier, BSP-only) ──────────┐  |    |  ┌──── kschedQueuesRing3[ap] (Ring-3 only) ──┐  |
 |  │                                                         │  |    |  │                                            │  |
 |  │  kschedSpawnAt("fsTask", fsTask, 0)                    │  |    |  │  kschedSpawnRing3Wrapper(child) round-robins │  |
-|  │   ↳ fsReqQueue MPSC ◀─ rank-13 spinlock                │  |    |  │   onto AP queues (1..N-1) under userspaceSMP │  |
+|  │   ↳ fsReqQueue MPSC ◀─ rank-13 spinlock                │  |    |  │   onto AP queues (1..N-1)                    │  |
 |  │  kschedSpawnAt("timerDispatcher", ..., 0)              │  |    |  │                                            │  |
 |  │   ↳ KEvent.Signal on expired timers                    │  |    |  │  apSchedulerEntry → kschedLoopRing3Only(ap)│  |
 |  │  kschedSpawnAt("netRxLoop", ..., 0)                    │  |    |  │   pops Ring-3 host kthreads only           │  |
 |  │   ↳ drains e1000 RX ring                               │  |    |  │   (kthreadHostedProc[t.Slot] != nil)       │  |
 |  │  kschedSpawnAt("udpEcho", ..., 0)                      │  |    |  │                                            │  |
 |  │  kschedSpawnAt("tcpRTOScanner", ..., 0)                │  |    |  │  AP↔AP kschedStealRing3 on empty queue     │  |
-|  │  kschedSpawnAt("tcpEcho", ..., 0)                      │  |    |  │   (BSP excluded as source per R6)          │  |
+|  │  kschedSpawnAt("tcpEcho", ..., 0)                      │  |    |  │   (BSP excluded as source)                 │  |
 |  │  kschedSpawnAt("netDiagLoop", ..., 0)                  │  |    |  │                                            │  |
 |  └─── dispatched by kschedLoopOnce()  ─────────────────────┘  |    |  └────────────────────────────────────────────┘  |
 |                       ▲                                       |    |                       ▲                          |
@@ -161,37 +137,22 @@ Go cannot express certain CPU-level operations. These remain in assembly:
 ```
 
 Notes:
-- The kernel proper has zero `go` / `chan` / `select` (M5.2
-  invariant; `make lint` rejects). Service IPC is `KEvent`
-  + `fsReqQueue` / `udpDgramQueue` (`src/kthread_queue.go`).
-- Service-tier kthreads (BSP-only, R1+R2) have no AP
-  presence — APs run only Ring-3 hosts under M7. AP↔AP
-  steal moves Ring-3 hosts when an AP empties its queue.
-- IRQs land on BSP only (PIC pass-through). AP-resident
-  user processes that need an I/O response (NW / FS / etc.)
-  park on `KEvent`; the BSP service kthread that handles
-  the IRQ signals the event, waking the AP via `0xFC` IPI.
-- Toggle `userspaceSMP = false` in `src/preempt_config.go`
-  to revert to pure M6 (boot shell + every exec'd child
-  on BSP); `uniprocessorKernel = false` reverts further to
-  pre-M6 SMP-kernel mode (development-only).
+- Service kernel threads run only on the BSP (CPU 0), and the APs run only the kernel threads that host Ring 3 processes.
+- Hardware interrupts land on the BSP. A user process on an AP that needs I/O parks on a `KEvent`, and the BSP service thread signals it and wakes the AP with IPI `0xFC`.
+- Set `userspaceSMP = false` in `src/preempt_config.go` to run every program on the BSP.
 
 ## Repository layout
 
-Full tree in **[docs/repo_layout.md](docs/repo_layout.md)**.
-Top-level shape:
-
 ```
 gooos/
-├── README.md / CLAUDE.md / Makefile / go.mod / LICENSE
-├── design_intro_doc/            # self-contained English design tour (18 chapters; primary onboarding guide)
-├── docs/                        # README-companion walkthroughs (networking, user programs, layout, Docker)
-├── impldoc/                     # per-feature/per-milestone design docs (~80 files); includes no_goroutine_kernel_design/ (Route C / M5 / M6 / M7)
-├── pasttodos/                   # archive of completed TODO checklists from each milestone (NET1–NET4, M6, M7, USER, SMP1–SMP6, etc.)
-├── grub/grub.cfg                # GRUB Multiboot config
-├── scripts/                     # build helpers, lint/verify scripts, TCP test harnesses, TinyGo runtime patch
-├── user/                        # userspace SDK (user/gooos/) and 15 user programs (user/cmd/*)
-└── src/                         # kernel source — 51 Go files + 7 .S files covering boot, scheduler, networking, TCP, SMP, GC hooks
+├── src/                # kernel source (Go + assembly)
+├── user/               # userspace SDK (user/gooos/) and programs (user/cmd/*)
+├── scripts/            # build helpers, lint/verify checks, test harnesses, TinyGo runtime patch
+├── grub/grub.cfg       # GRUB Multiboot config
+├── design_intro_doc/   # English design tour (start here)
+├── docs/               # walkthroughs: networking, user programs, Docker
+├── deepwiki/           # generated wiki of the code base
+└── impldoc/            # per-feature design docs
 ```
 
 ## Prerequisites
@@ -200,6 +161,7 @@ Tested on **WSL2 Ubuntu 24.04** with:
 
 - **TinyGo 0.40.1** (LLVM 20.1.1) — install from the official `.deb` or tarball at <https://github.com/tinygo-org/tinygo/releases>
 - **binutils** (`as`, `ld`, `objdump`, `readelf`, `nm`) — via `build-essential`
+- **Go 1.22** (`golang-go`) — used by TinyGo and by the ISR-safety lint
 - **lld** — provides `ld.lld`
 - **grub-pc-bin**, **grub-common** — provide `grub-file` and `grub-mkrescue`
 - **xorriso**, **mtools** — required by `grub-mkrescue`
@@ -209,7 +171,7 @@ Install in one shot:
 
 ```bash
 sudo apt update
-sudo apt install -y build-essential grub-pc-bin grub-common xorriso mtools qemu-system-x86 lld
+sudo apt install -y build-essential grub-pc-bin grub-common xorriso mtools qemu-system-x86 lld golang-go
 # Then install TinyGo from the .deb release linked above.
 ```
 
@@ -232,108 +194,21 @@ included in the image; the container only produces
 
 ### User-writable TinyGo copy + runtime patches (required)
 
-gooos needs a set of local changes to TinyGo's runtime for
-`scheduler=tasks` to work in Ring 0, plus SMP v2 per-CPU
-runqueue support. The system TinyGo at
-`/usr/local/lib/tinygo0.40.1/` (or wherever the `.deb` installs
-it) is root-owned, so the build uses a user-writable copy at
-`$HOME/.local/tinygo0.40.1/` (overridable via the `TINYGOROOT`
-environment variable the Makefile exports).
-
-The full edit is captured as a unified diff at
-`scripts/tinygo_runtime.patch` (reviewable with
-`git apply --stat scripts/tinygo_runtime.patch` against a
-pristine TinyGo 0.40.1 tree). The patch installs:
-
-- **`runtime/runtime_gooos.go`** (new, `gooos && baremetal && kernelspace`)
-  — kernel bodies for `sleepTicks`, `ticks`, `putchar`, `exit`,
-  `abort`, and the bare-metal `main` entry point that `boot.S`
-  calls.
-- **`runtime/runtime_gooos_user.go`** (new, `gooos && baremetal && !kernelspace`)
-  — userspace equivalents that route through syscalls.
-- **`runtime/interrupt/interrupt_gooos.go`** (new, kernel) and
-  **`runtime/interrupt/interrupt_gooos_user.go`** (new, userspace)
-  — `interrupt.Disable` / `Restore` / `In` implementations.
-- **`runtime/wait_gooos.go`** (new, kernel) — `waitForEvents` as
-  an `sti; hlt; cli` idle loop.
-- **`runtime/wait_gooos_user.go`** (new, userspace) — `waitForEvents`
-  no-op for Ring-3 builds (kernel preempts on timer IRQ).
-- **`runtime/scheduler_cooperative.go`** (patched in place — this
-  file was named `scheduler.go` in TinyGo 0.33.0) — per-CPU
-  `runqueues[17]`, `schedLock` spinlock over sleep/timer queues,
-  `runqueuePushTo`, `stealWork` round-robin peer scan,
-  `apScheduler()` entry for AP cores, push-site retargeting in
-  `scheduleTask` / `Gosched` / main scheduler loop.
-- **`runtime/gc_blocks.go`** (comment-only patch) — gooos annotation
-  near the globals documenting that upstream's `gcLock task.PMutex`
-  is a no-op under `tinygo.unicore` (`scheduler=tasks`), and that
-  cross-CPU correctness under gooos relies on the BSP-only-allocates
-  contract (APs park in `waitForEvents`) until the future M5
-  `gcPauseCore` IPI lands. No executable change.
-- **`runtime/wait_other.go`** (patched in place) — adds
-  `&& !gooos` to the build tag so gooos builds use the
-  gooos-specific `wait_gooos.go` / `wait_gooos_user.go`.
-- **`internal/task/queue.go`**, **`task_stack.go`**,
-  **`task_stack_amd64.go`**, **`task_stack_unicore.go`** (patched
-  in place — `task_stack_unicore.go` is new in TinyGo 0.40.x for
-  `scheduler=tasks`; the 0.33.0 gooos patch targeted
-  `task_stack.go` for those hunks) — SMP-safe task queues,
-  per-CPU `currentTasks[17]` and `systemStacks[17]`, the
-  `stackTop` field + `gooosStackOverflow` hook, and the
-  `gooosOnResume()` call that lets the gooos kernel update
-  `TSS.RSP0` on every Ring-3 goroutine resume.
-
-#### One-time setup after installing TinyGo
+gooos needs changes to TinyGo's runtime, so the build uses a patched, user-writable copy at `$HOME/.local/tinygo0.40.1/`. Set `TINYGOROOT` to use another path.
 
 ```bash
 # 1. Mirror the system TinyGo 0.40.1 into a user-writable location.
-#    (Adjust the source path if your .deb installs TinyGo elsewhere.)
+#    (Adjust the source path if your install puts TinyGo elsewhere.)
 mkdir -p ~/.local/tinygo0.40.1
 cp -a /usr/local/lib/tinygo0.40.1/. ~/.local/tinygo0.40.1/
 
-# 2. Apply scripts/tinygo_runtime.patch via the wrapper script.
-#    (Equivalent: patch -p1 -d ~/.local/tinygo0.40.1 < scripts/tinygo_runtime.patch)
+# 2. Apply scripts/tinygo_runtime.patch.
 bash scripts/patch_tinygo_runtime.sh
 ```
 
-The Makefile defaults to `TINYGOROOT=$HOME/.local/tinygo0.40.1`
-and invokes `~/.local/tinygo0.40.1/bin/tinygo`, so `make build`
-picks up the patched tree automatically.
+The script skips a tree that is already patched, so it is safe to run again. To undo the patch, delete the copy and repeat step 1.
 
-The wrapper is **idempotent**: it verifies the expected files are
-in place and carry the right build tags, and skips with an
-`already-applied:` message if so. Re-run any time after a TinyGo
-upgrade or after refreshing `~/.local/tinygo0.40.1/`.
-
-#### Reverting
-
-```bash
-# 1. Delete the six new files (patch -R leaves them empty, not gone).
-rm ~/.local/tinygo0.40.1/src/runtime/runtime_gooos.go
-rm ~/.local/tinygo0.40.1/src/runtime/runtime_gooos_user.go
-rm ~/.local/tinygo0.40.1/src/runtime/interrupt/interrupt_gooos.go
-rm ~/.local/tinygo0.40.1/src/runtime/interrupt/interrupt_gooos_user.go
-rm ~/.local/tinygo0.40.1/src/runtime/wait_gooos.go
-rm ~/.local/tinygo0.40.1/src/runtime/wait_gooos_user.go
-
-# 2. Reverse the in-place edits.
-patch -R -p1 -d ~/.local/tinygo0.40.1 < scripts/tinygo_runtime.patch
-```
-
-Rationale: the patched runtime files supply the legacy bridge
-points (`gooosOnResume`, `tinygo_startTask`, etc.) that
-remained necessary on the user side (TinyGo `scheduler=tasks`,
-K5 invariant). On the kernel side under Route C
-`scheduler=none`, those bridges are mostly inert — see
-`impldoc/no_goroutine_kernel_design/02_kernel_thread_runtime.md`
-for the gooos kthread runtime, `impldoc/no_goroutine_kernel_design/08_build_config_and_tinygo_patch.md`
-for the per-hunk audit of what stayed/was-flipped, and
-`impldoc/no_goroutine_kernel_design/14_uniprocessor_kernel.md` + `15_userspace_smp_on_aps.md`
-for the M6/M7 dispatch model. The pre-Route-C
-`impldoc/goroutine_design_scheduler.md` /
-`impldoc/phase_b_ring3_and_exec.md` /
-`impldoc/smp_percpu_and_sync.md` remain as historical
-design references (some sections superseded by Route C).
+The patch adds the bare-metal kernel and user runtimes (`runtime_gooos*.go`, `interrupt_gooos*.go`, `wait_gooos*.go`), makes the heap lock a gooos spinlock in `gc_blocks.go`, and adds stack-overflow and resume hooks to the task switcher. See [`08_build_config_and_tinygo_patch.md`](impldoc/no_goroutine_kernel_design/08_build_config_and_tinygo_patch.md) for the details.
 
 ## Build
 
@@ -341,120 +216,30 @@ design references (some sections superseded by Route C).
 make build
 ```
 
-This runs five phases:
-
-1. **ISR-safety lint**: `scripts/lint_isr.go` walks every ISR-rooted call graph and rejects any string concat, channel op, `go` statement, or runtime allocation. Build fails on violation.
-2. **User programs**: `make -C user all` — compiles all 15 TinyGo user programs under `user/cmd/*` into ELF binaries.
-3. **Embed**: `scripts/embed_elfs.sh` — converts user ELFs to Go byte arrays in `src/user_binaries.go`.
-4. **Kernel**: assembles `.S` files, compiles all Go with TinyGo, links with `ld.lld` into `tmp/kernel.bin`.
-5. **Global-layout verify**: `scripts/verify_globals.sh` asserts every TinyGo runtime queue (`runqueue`, `sleepQueue`, `timerQueue`) lies inside `_globals_start..end` so the conservative GC can scan it.
-
-You can also run the lint and the verify steps standalone:
+This lints the interrupt handlers, compiles the user programs under `user/cmd/`, embeds them in `src/user_binaries.go`, builds and links the kernel into `tmp/kernel.bin`, and checks the global layout. The two checks also run on their own:
 
 ```bash
 make lint              # ISR-safety lint only
 make verify-globals    # global-layout check only
 ```
 
-### Verify the build
-
-```bash
-make check-multiboot                                    # grub-file --is-x86-multiboot
-nm tmp/kernel.bin | grep " U "                          # must be empty (no unresolved symbols)
-```
-
 ## Run in QEMU
 
 > Requires a display (WSLg, X server, or VNC) for VGA output. Serial output goes to the terminal.
 
-Single core:
-
 ```bash
-make iso
-make run            # boots from GRUB ISO, serial on stdio
+make iso            # build the bootable GRUB ISO
+make run            # single core, serial on stdio
+make run-smp        # 4 cores
+make run-net        # single core with an e1000 NIC and port forwards for the networking demos
 ```
 
-Multi-core (SMP):
-
-```bash
-make run-smp        # -smp 4 for 4 cores
-```
-
-> **Note (M7 — userspace SMP on APs, see
-> `impldoc/no_goroutine_kernel_design/15_userspace_smp_on_aps.md`):**
-> the gooos kernel runs as a uniprocessor on BSP for all
-> kernel-side work (services, interrupts, I/O); user
-> processes (`hello`, `ls`, `cpuhog`, `markerprint`,
-> `smpprobe`, etc.) run in parallel on APs. Exec'd children
-> round-robin onto APs via the new Ring-3 ready-queue
-> tier; the boot shell stays on BSP (foreground keyboard
-> owner). M6's keyboard correctness invariant
-> (`scripts/test_run_smp_keyboard.sh` 10/10 helpRan, 0
-> PF) is preserved; new `scripts/test_ring3_distribution.sh`
-> verifies Ring-3 lands on AP. Toggle off via
-> `userspaceSMP = false` in `src/preempt_config.go` to
-> revert to M6 (uniprocessor kernel + AP idle in kernel
-> mode).
-
-With the e1000 NIC attached for networking demos:
-
-```bash
-make run-net        # adds -device e1000 + hostfwds for UDP/TCP demos
-```
-
-See `docs/networking_demos.md` for the 5 demo paths enabled by
-`make run-net`.
-
-**Expected output**: VGA shows kernel initialization, then an interactive shell prompt. Type `help` to see available commands:
+After the kernel initializes, you get a shell prompt. `help` lists the built-in commands, and `ls` lists every file, including the programs (`*.elf`), which you start by name without the extension:
 
 ```
-gooos shell v0.1
-Type 'help' for available commands.
-
-$ help
-Built-in commands:
-  help       Show this help message
-  echo       Print arguments
-  clear      Clear the screen
-  exit       Halt the system
-
-External commands:
-  ls         List files
-  cat FILE   Display file contents
-  wc FILE    Count lines, words, bytes
-  hello      Print greeting
-  fdprobe    Verify the fd-table syscalls
-
-Redirection:
-  cmd > file       stdout to file (truncate)
-  cmd >> file      stdout to file (append)
-  cmd < file       stdin from file
-```
-
-(`sh.elf`'s `help` still advertises only the five original
-external commands; the full set of user binaries embedded in the
-kernel ISO — `ls`, `cat`, `wc`, `hello`, `fdprobe`, `goprobe`,
-`gochan`, `smpprobe`, `tinyc`, `edit`, `udpecho`, `dhcp`,
-`tcpecho`, `tcpcli` — is listed in `docs/user_programs.md` and
-in `docs/repo_layout.md`.)
-
-```
-$ ls
-hello.txt
-sh.elf
-hello.elf
-ls.elf
-cat.elf
-wc.elf
-fdprobe.elf
-... and more ELFs (goprobe, gochan, smpprobe, tinyc, edit, udpecho, dhcp, tcpecho, tcpcli)
-
 $ echo hello > out.txt
 $ cat out.txt
 hello
-
-$ echo world | cat | cat
-world
 
 $ cat hello.txt
 Hello from the gooos filesystem!
@@ -464,67 +249,32 @@ $ hello
 Hello, World from gooos userspace!
 ```
 
+## Tests
+
+The harnesses are `scripts/test_*.sh`. Most of them boot the kernel in headless QEMU and check the serial log, and some flip a flag in `src/preempt_config.go` and rebuild the kernel first. For example:
+
+```bash
+bash scripts/test_spinlock_contention.sh   # host only, no TinyGo or QEMU
+bash scripts/test_kthread_handoff.sh       # moving threads between CPUs, 10 boots
+make test-net                              # networking smoke test
+```
+
 ## Known limitations
 
-- **Sleep granularity is 10 ms.** `time.Sleep` (and the local
-  `afterTicks` replacement in `src/afterticks.go`) build on
-  the PIT counter at 100 Hz, so any requested duration rounds
-  up to the next 10 ms tick. No kernel kthread currently
-  needs sub-10-ms sleep; if a future caller does, retrofit
-  `~/.local/tinygo0.40.1/src/runtime/runtime_gooos.go:sleepTicks`
-  to use the LAPIC timer in one-shot mode (see
-  `impldoc/deferred_hygiene.md §6` for the design sketch).
-- **Shell job control is minimal.** `&` background execution is
-  supported via a 16-slot jobs table (feature 2.4, see
-  `impldoc/shell_background_jobs.md`) with a non-blocking
-  `sys_waitpid` (#34) for reaping. `jobs` / `fg` / `bg` built-ins,
-  Ctrl-C, and signal handling are still deferred. Foreground
-  process is always the most recently-spawned non-backgrounded
-  non-pipe-driven stage (or the shell itself at the prompt).
-  See `impldoc/shell_io_overview.md §7` for the scope fences.
-- **No shell-level stderr redirection.** `2>` / `&>` / `>&`
-  are not parsed. Writing to fd 2 goes to serial only (no
-  VGA mirror); programs have no way to redirect fd 2
-  separately.
+- **About 24 programs per boot on multiple CPUs.** The APs do not return the kernel-thread slots of finished programs, so the kernel stops with `KTHREAD POOL EXHAUSTED (cap=32)`.
+- **Pipes can stop the kernel.** A program that reads an empty pipe, or writes to a full one (4 KiB), panics with `scheduler is disabled`. Whether `cat FILE | wc` works depends on which side runs first.
+- **Goroutines in one user program can starve each other.** A blocking system call stops the whole process. Preemption between goroutines through `SIGALRM` (`gooos.Sigaction`) works only for programs on CPU 0, so not for programs that the shell starts on multiple CPUs.
+- **Sleep granularity is 10 ms.** `time.Sleep` rounds up to the next 100 Hz tick.
+- **Shell job control is minimal.** There is no `jobs` / `fg` / `bg`, Ctrl-C, or stderr redirection.
+- **No DNS resolver.** `wget` takes only `http://` URLs with an IPv4 address.
+
 ## Documentation
 
-### Design overview (start here)
-
-The self-contained English design tour at
-[`design_intro_doc/`](design_intro_doc/README.md) walks every
-textbook OS concept (boot, paging, scheduling, SMP, syscalls,
-sync, drivers, FS, networking) to the file/struct/function in
-gooos that implements it. Eleven chapters plus a reading-path
-index:
-
-- [README.md](design_intro_doc/README.md) — audience contract + three reading paths (run-first / theory / Route-C-only)
-- [01_architecture_overview.md](design_intro_doc/01_architecture_overview.md) — block diagram, scheduling tiers, address-space map
-- [02_build_and_run.md](design_intro_doc/02_build_and_run.md) — TinyGo + runtime patch + Makefile + QEMU first run
-- [03_boot_and_init.md](design_intro_doc/03_boot_and_init.md) — Multiboot 1, 32→64-bit transition, IDT, ordered `main()`
-- [04_memory_management.md](design_intro_doc/04_memory_management.md) — 4-level paging, page allocator, per-process PML4
-- [05_kernel_thread_runtime.md](design_intro_doc/05_kernel_thread_runtime.md) — Route C `KernelThread`, per-CPU FIFO queues, hand-rolled context switch
-- [06_smp_and_preemption.md](design_intro_doc/06_smp_and_preemption.md) — ACPI MADT, INIT-SIPI-SIPI, IPI vectors, M6/M7 invariants
-- [07_processes_and_userspace.md](design_intro_doc/07_processes_and_userspace.md) — `Process`, `elfSpawn`, the Ring-3 wrapper kthread
-- [08_syscalls.md](design_intro_doc/08_syscalls.md) — `int 0x80` path, full syscall table, blocking I/O via `KEvent`, SIGALRM
-- [09_synchronization.md](design_intro_doc/09_synchronization.md) — rank-ordered spinlocks, `KEvent`, MPSC queues, timer wheel
-- [10_drivers_filesystem_network.md](design_intro_doc/10_drivers_filesystem_network.md) — IRQ → kthread → user wake; PS/2, e1000, in-memory FS
-- [11_tinygo_baremetal.md](design_intro_doc/11_tinygo_baremetal.md) — `scheduler=none` vs `=tasks`, conservative GC, runtime patch, ISR safety
-
-Beyond `design_intro_doc/`, [`impldoc/`](impldoc/) holds the
-historical per-feature/per-milestone design docs (cited inline
-throughout this README and in the source), and
-[`pasttodos/`](pasttodos/) archives the completed TODO checklists
-from each milestone.
-
-### Walkthroughs
-
-Companion docs that demonstrate end-to-end use (also linked from
-the **Running the demos** section above):
-
-- [docs/networking_demos.md](docs/networking_demos.md) — 5 networking demo paths (A–E)
-- [docs/user_programs.md](docs/user_programs.md) — gochan / tinyc / edit + program roster
-- [docs/repo_layout.md](docs/repo_layout.md) — full repository tree
-- [docs/docker_dev_environment.md](docs/docker_dev_environment.md) — Docker-based build environment (toolchain bundled, ISO extracted via bind mount)
+- **[design_intro_doc/](design_intro_doc/README.md)**: start here. Eleven chapters that link each textbook OS concept to the file and function in gooos that implements it
+- **[deepwiki/](deepwiki/README.md)**: generated wiki of the code base
+- **[docs/networking_demos.md](docs/networking_demos.md)**, **[docs/user_programs.md](docs/user_programs.md)**: demo walkthroughs
+- **[docs/docker_dev_environment.md](docs/docker_dev_environment.md)**: Docker-based build environment
+- **[impldoc/](impldoc/)**: per-feature design docs. Some describe earlier designs; for the current kernel, see [`no_goroutine_kernel_design/`](impldoc/no_goroutine_kernel_design/00_index.md)
 
 ## License
 
