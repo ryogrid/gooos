@@ -579,8 +579,10 @@ func main() {
 	if runSMPProbeShellTest {
 		// One-shot shell autorun path for deterministic SMP shell probes.
 		// Executed by user/cmd/sh/main.go before the interactive prompt.
+		// `ls` fills the screen first, so that the workers print on a
+		// scrolling console from several CPUs at once.
 		fsCreate(".autorun.sh")
-		fsWrite(".autorun.sh", []byte("smpprobe\necho POST_SMPPROBE_OK\n"))
+		fsWrite(".autorun.sh", []byte("ls\nsmpprobe\necho POST_SMPPROBE_OK\n"))
 		bootShellArgs = "--autorun"
 		serialPrintln("preempt_probe: prepared .autorun.sh for smpprobe shell test")
 	} else if runGoprobeTest {

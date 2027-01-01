@@ -602,6 +602,7 @@ func sysVgaSetCursorHandler(frame *SyscallFrame) {
 		frame.RAX = 0xFFFFFFFFFFFFFFFF
 		return
 	}
+	flags := vgaLock.Acquire()
 	vgaCursorRow = row
 	vgaCursorCol = col
 
@@ -621,6 +622,7 @@ func sysVgaSetCursorHandler(frame *SyscallFrame) {
 	outb(0x3D5, uint8(pos&0xFF))
 	outb(0x3D4, 0x0E)
 	outb(0x3D5, uint8((pos>>8)&0xFF))
+	vgaLock.Release(flags)
 	frame.RAX = 0
 }
 

@@ -9,7 +9,8 @@ package main
 
 import "unsafe"
 
-// vgaLock protects VGA console state for SMP safety. Lock ordering rank 4.
+// vgaLock protects the cursor and the scrolling screen for SMP safety:
+// user programs print from every CPU at once. Lock ordering rank 4.
 var vgaLock Spinlock
 
 // VGA console state.
@@ -21,6 +22,15 @@ var (
 // vgaConsolePutChar writes a single character at the cursor position
 // and advances the cursor. Handles newline, carriage return, and backspace.
 func vgaConsolePutChar(c byte) {
+	flags := vgaLock.Acquire()
+	vgaConsolePutCharLocked(c)
+	vgaLock.Release(flags)
+}
+
+// vgaConsolePutCharLocked is vgaConsolePutChar with vgaLock held. Another
+// CPU moving the cursor between the bounds check and the store would send
+// the offset past the screen, which is an index panic.
+func vgaConsolePutCharLocked(c byte) {
 	switch c {
 	case '\n':
 		vgaCursorCol = 0
@@ -87,10 +97,12 @@ func vgaConsolePrint(s string) {
 // so TUI programs (like the editor) that enabled it leave the
 // screen clean for the shell on exit.
 func vgaConsoleClear() {
+	flags := vgaLock.Acquire()
 	vgaClear()
 	vgaCursorRow = 0
 	vgaCursorCol = 0
 	// Disable hardware cursor: set bit 5 of CRTC register 0x0A.
 	outb(0x3D4, 0x0A)
 	outb(0x3D5, 0x20)
+	vgaLock.Release(flags)
 }
