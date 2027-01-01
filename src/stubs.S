@@ -448,8 +448,8 @@ cpuID:
     .global spinlockAcquire
 spinlockAcquire:
     incl    %gs:48              /* PreemptDisable++ */
-    movl    $1, %eax
 .Lspin_retry:
+    movl    $1, %eax            /* reload: the wait loop leaves 0 in eax */
     xchgl   %eax, (%rdi)
     testl   %eax, %eax
     jnz     .Lspin_wait
