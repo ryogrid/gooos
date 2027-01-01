@@ -356,15 +356,25 @@ func elfSpawn(filename, args string, parent *Process) (*Process, bool) {
 	// udpUnbind and pull the binding out from under the other.
 	// See impldoc/net_socket_api.md §12.4 and the Phase-5
 	// reviewer pass. The child gets an empty slot instead.
+	//
+	// Pipe ends are inherited only as stdio (slots 0-2). The shell
+	// still holds the original slots of a pipeline while it spawns
+	// the stages. A child that got those too would keep its own
+	// output pipe open for reading, and would wait forever on a full
+	// pipe after the real reader has exited.
 	// Parent may be nil when an auto-launch hook (e.g. feature 2.2's
 	// runUserPreemptProbe) spawns a child before any Ring-3 process
 	// exists. In that case the child gets a fresh console-stdio set
 	// instead of inheriting.
 	if parent != nil {
 		for i := 0; i < procMaxFDs; i++ {
-			if _, isSock := parent.fds[i].(*socketFd); isSock {
-				child.fds[i] = nil
+			switch parent.fds[i].(type) {
+			case *socketFd:
 				continue
+			case *pipeReader, *pipeWriter:
+				if i > 2 {
+					continue
+				}
 			}
 			child.fds[i] = parent.fds[i]
 			fdAddRef(parent.fds[i])

@@ -592,6 +592,15 @@ func main() {
 		fsWrite(".autorun.sh", []byte("goprobe\necho POST_GOPROBE_OK\n"))
 		bootShellArgs = "--autorun"
 		serialPrintln("preempt_probe: prepared .autorun.sh for goprobe shell test")
+	} else if runPipeTest {
+		// wc waits on an empty pipe, tinyc waits on a full one until
+		// its reader exits, and 8890 bytes pass through two pipes.
+		fsCreate("pipe.tc")
+		fsWrite("pipe.tc", []byte("main()\n{\n    var i;\n    for (i = 0; i < 2000; i = i + 1) println(\"%d\", i);\n}\n"))
+		fsCreate(".autorun.sh")
+		fsWrite(".autorun.sh", []byte("sleeptest | wc\ntinyc pipe.tc | sleeptest\ntinyc pipe.tc | cat | wc\necho POST_PIPE_OK\n"))
+		bootShellArgs = "--autorun"
+		serialPrintln("preempt_probe: prepared .autorun.sh for pipe shell test")
 	} else if runSleeputestTest {
 		// One-shot shell autorun path for deterministic sleeptest validation.
 		// Executed by user/cmd/sh/main.go before the interactive prompt.

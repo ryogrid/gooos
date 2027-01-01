@@ -52,6 +52,11 @@ const runSMPProbeShellTest = false
 // real shell parser/exec/wait path without HMP sendkey injection.
 const runGoprobeTest = false
 
+// runPipeTest writes a one-shot shell autorun script at boot
+// (`.autorun.sh`) that runs pipelines in which one side has to wait for
+// the other. Flipped by scripts/test_pipe_shell.sh.
+const runPipeTest = false
+
 // runSleeputestTest writes a one-shot shell autorun script at boot
 // (`.autorun.sh`) so userspace `sleeptest` validation can execute through the
 // real shell parser/exec/wait path without HMP sendkey injection.

@@ -20,7 +20,8 @@
 //   --- Route C primitives (M0..M5) ---
 //  13. fsReqQueue.lock   — fsTask MPSC queue (src/kthread_queue.go)
 //  13. udpDgramQueue.lock — UDP MPSC queue (src/kthread_queue.go)
-//      (13 a/b: same rank, never nested with each other; both
+//  13. pipe.lock         — pipe buffer and refcounts (src/pipe.go)
+//      (13 a/b/c: same rank, never nested with each other; all
 //       drop their lock before kschedWake, so the rank-15 nesting
 //       is single-step.)
 //  14. KEvent.lock       — single-shot event (src/kthread_event.go)
