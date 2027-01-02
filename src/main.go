@@ -407,12 +407,17 @@ func main() {
 		serialPrintln("e1000: IRQ handler registered at vector " + utoa(uint64(e1000Vector)))
 		e1000EnableInterrupts() // safe now that the handler is live.
 		serialPrintln("e1000: NIC initialized")
+		e1000UseNIC()
 		netInit()
 		testNetBuf()
 		testICMPEchoReply()
 		// M4.2.g: was an inline `go func()`; now a netDiagLoop
 		// kthread spawned later from main() (after kschedInit
 		// + fsTask pin).
+	}
+	if !e1000Found && !optNoNet {
+		rtl8125Init()
+		netInit()
 	}
 	usbInit()
 
@@ -464,7 +469,7 @@ func main() {
 	// keyboard-correctness isolation. Net services run on BSP
 	// alongside the boot shell and the timer dispatcher.
 	netSpawnServices()
-	if e1000Found {
+	if activeNIC != nil {
 		// M4.2.g: periodic netDiag, was inline `go func()`.
 		// §14 U4: BSP-pinned (covered by kschedSpawnAt clamp,
 		// but the explicit form documents intent).
@@ -661,6 +666,10 @@ func bootActivatePostShellReady() {
 	}
 
 	bspBootDone = 1
+
+	if bootIsMB2 {
+		hardwareSummary()
+	}
 
 	if runSMPBasicProbe {
 		// M4.2.g: was `go smpBasicProbe()`. Pin to AP 1 (not BSP)

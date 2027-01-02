@@ -1,9 +1,9 @@
 // src/net.go -- Top-level networking orchestrator.
 //
 // Holds static IP configuration (QEMU slirp defaults), drives the RX
-// dispatch goroutine that pulls completed frames off the e1000 ring
+// dispatch goroutine that pulls completed frames off the receive ring
 // and hands them to the Ethernet / ARP / IPv4 handlers, and exposes
-// the `netInit` entry point invoked from main.go after e1000Init.
+// the `netInit` entry point invoked from main.go after driver setup.
 //
 // Phase 2 uses a simple poll-plus-yield RX loop; Phase 4 rewires the
 // loop to wait on `rxSignalCh` from the e1000 ISR.
@@ -29,17 +29,19 @@ var (
 // so the gateway learns our binding, and spawns the RX dispatch
 // goroutine.
 //
-// Must be called after pciInit + e1000Init. No-ops silently if no NIC
-// was found (callers gate on e1000Found before dialling in any net
-// service).
+// Must be called after a driver has set activeNIC. No-ops silently if no
+// NIC was found.
 func netInit() {
-	if !e1000Found {
+	if activeNIC == nil {
 		return
 	}
 
-	ourIP = parseIPv4("10.0.2.15")
-	ourNetmask = parseIPv4("255.255.255.0")
-	ourGateway = parseIPv4("10.0.2.2")
+	// On a real network the address comes from the dhcp program.
+	if activeNIC.static {
+		ourIP = parseIPv4("10.0.2.15")
+		ourNetmask = parseIPv4("255.255.255.0")
+		ourGateway = parseIPv4("10.0.2.2")
+	}
 
 	serialPrintln("NET: initialized IP=" + ipToString(ourIP) +
 		" gw=" + ipToString(ourGateway))
@@ -63,7 +65,7 @@ func netInit() {
 // (netRxLoop, udpEchoServer). Called from main() after the M0
 // smoke test (if any) but before bspBootDone.
 func netSpawnServices() {
-	if !e1000Found {
+	if activeNIC == nil {
 		return
 	}
 	kschedInit() // idempotent
@@ -80,6 +82,7 @@ func netSpawnServices() {
 func netRxLoop() {
 	for {
 		drainRxRing()
+		nicWatch()
 		statsInc(&netStats.NetRxLoopWakes) // counts iterations
 		// M4.2.e: kthread context — kschedYield instead of
 		// runtime.Gosched (H-01 hazard at task.Queue.Push).
@@ -97,7 +100,7 @@ func netRxLoop() {
 // available and runs the Ethernet dispatcher on each frame.
 func drainRxRing() {
 	for {
-		frame := e1000TryReceive()
+		frame := activeNIC.receive()
 		if frame == nil {
 			return
 		}
@@ -154,9 +157,8 @@ func nextHopIP(dst uint32) uint32 {
 func netDiag() {
 	serialPrintln("=== Network Diagnostics ===")
 
-	if e1000Found {
-		status := e1000Read(e1000STATUS)
-		if status&e1000StatusLU != 0 {
+	if activeNIC != nil {
+		if activeNIC.linkMbps() != 0 {
 			serialPrintln("Link: UP")
 		} else {
 			serialPrintln("Link: DOWN")
@@ -164,7 +166,7 @@ func netDiag() {
 	} else {
 		serialPrintln("Link: (no NIC)")
 	}
-	serialPrintln("MAC: " + macToString(e1000MAC))
+	serialPrintln("MAC: " + macToString(nicMAC()))
 	serialPrintln("IP:  " + ipToString(ourIP))
 	serialPrintln("GW:  " + ipToString(ourGateway))
 	serialPrintln("DNS: " + ipToString(ourDNS))

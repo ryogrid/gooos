@@ -416,8 +416,6 @@ func e1000Transmit(frame []byte) bool {
 	txTail = (txTail + 1) % e1000NumTxDesc
 	e1000Write(e1000TDT, txTail)
 
-	statsInc(&netStats.TxPackets)
-	statsAdd(&netStats.TxBytes, uint64(n))
 	return true
 }
 
@@ -454,4 +452,25 @@ func e1000TryReceive() []byte {
 	rxTail = next
 	e1000Write(e1000RDT, rxTail)
 	return out
+}
+
+var e1000Driver nicDriver
+
+// e1000UseNIC makes the e1000 the network interface. QEMU's user network
+// is assumed behind it.
+func e1000UseNIC() {
+	e1000Driver.name = "e1000"
+	e1000Driver.mac = e1000MAC
+	e1000Driver.static = true
+	e1000Driver.transmit = e1000Transmit
+	e1000Driver.receive = e1000TryReceive
+	e1000Driver.linkMbps = e1000Link
+	activeNIC = &e1000Driver
+}
+
+func e1000Link() uint32 {
+	if e1000Read(e1000STATUS)&e1000StatusLU == 0 {
+		return 0
+	}
+	return 1000
 }

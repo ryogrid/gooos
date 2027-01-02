@@ -134,3 +134,19 @@ func Waitpid(pid int, options uint32) (int, bool) {
 func ShellReady() {
 	syscall0(sysShellReady)
 }
+
+// sysKlog is syscall 39. Mirrors src/userspace.go:sysKlog.
+const sysKlog = 39
+
+// Klog reads the kernel log from offset on and returns the number of
+// bytes put into buf, 0 at the end.
+func Klog(offset int, buf []byte) int {
+	if len(buf) == 0 {
+		return 0
+	}
+	n := int(syscall3(sysKlog, uintptr(offset), uintptr(unsafe.Pointer(&buf[0])), uintptr(len(buf))))
+	if n < 0 {
+		return 0
+	}
+	return n
+}

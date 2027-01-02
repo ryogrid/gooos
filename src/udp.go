@@ -272,7 +272,7 @@ func udpSend(dstIP uint32, dstPort, srcPort uint16, data []byte) bool {
 //
 // Returns false on payload-too-large or TX-ring-full.
 func udpSendRaw(srcIP, dstIP uint32, srcPort, dstPort uint16, data []byte) bool {
-	if !e1000Found {
+	if activeNIC == nil {
 		return false
 	}
 	udpLen := udpHeaderSize + len(data)
@@ -297,14 +297,15 @@ func udpSendRaw(srcIP, dstIP uint32, srcPort, dstPort uint16, data []byte) bool 
 	frame := make([]byte, ethernetHeaderSize+totalLen)
 	broadcastMAC := broadcastMACAddr()
 	copy(frame[0:6], broadcastMAC[:])
-	copy(frame[6:12], e1000MAC[:])
+	srcMAC := nicMAC()
+	copy(frame[6:12], srcMAC[:])
 	frame[12] = byte(etherTypeIPv4 >> 8)
 	frame[13] = byte(etherTypeIPv4 & 0xFF)
 
 	ipv4BuildHeader(frame[ethernetHeaderSize:], ipProtoUDP, srcIP, dstIP, udpLen)
 	copy(frame[ethernetHeaderSize+ipv4HeaderMinSize:], packet)
 
-	ok := e1000Transmit(frame)
+	ok := nicTransmit(frame)
 	if ok {
 		statsInc(&netStats.UdpSend)
 	}

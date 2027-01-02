@@ -68,5 +68,5 @@ func isForUs(dst [6]byte) bool {
 	if dst == broadcastMACAddr() {
 		return true
 	}
-	return dst == e1000MAC
+	return dst == nicMAC()
 }

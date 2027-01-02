@@ -153,7 +153,7 @@ func ipv4BuildHeader(buf []byte, proto uint8, srcIP, dstIP uint32, payloadLen in
 // headers around `payload`, and transmits. Returns false on any
 // failure (payload too large, ARP timeout, TX ring full).
 func ipv4Send(proto uint8, dstIP uint32, payload []byte) bool {
-	if !e1000Found || ourIP == 0 {
+	if activeNIC == nil || ourIP == 0 {
 		return false
 	}
 	if len(payload) > ipv4MaxPayload {
@@ -168,7 +168,8 @@ func ipv4Send(proto uint8, dstIP uint32, payload []byte) bool {
 	frame := make([]byte, ethernetHeaderSize+ipv4HeaderMinSize+len(payload))
 	// Ethernet header
 	copy(frame[0:6], mac[:])
-	copy(frame[6:12], e1000MAC[:])
+	srcMAC := nicMAC()
+	copy(frame[6:12], srcMAC[:])
 	frame[12] = byte(etherTypeIPv4 >> 8)
 	frame[13] = byte(etherTypeIPv4 & 0xFF)
 	// IP header
@@ -176,7 +177,7 @@ func ipv4Send(proto uint8, dstIP uint32, payload []byte) bool {
 	// Payload
 	copy(frame[ethernetHeaderSize+ipv4HeaderMinSize:], payload)
 
-	return e1000Transmit(frame)
+	return nicTransmit(frame)
 }
 
 // ipv4Handle is called by ethernetDispatch for each RX IPv4 frame.
@@ -195,7 +196,16 @@ func ipv4Handle(payload []byte) {
 	// Subnet-directed broadcast (e.g. 10.0.2.255) is also accepted
 	// when netmask and ourIP are set; otherwise dropped.
 	if hdr.DstIP != ourIP && hdr.DstIP != 0xFFFFFFFF {
-		if ourNetmask == 0 || ourIP == 0 {
+		if ourIP == 0 {
+			// No address yet. Some DHCP servers send the offer to
+			// the address they offer, whatever the client's
+			// broadcast flag says. The frame came to our MAC.
+			if hdr.Protocol == ipProtoUDP {
+				udpHandle(hdr, inner)
+			}
+			return
+		}
+		if ourNetmask == 0 {
 			return
 		}
 		subnetBcast := (ourIP & ourNetmask) | ^ourNetmask

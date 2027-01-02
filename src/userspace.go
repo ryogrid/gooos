@@ -90,6 +90,7 @@ const (
 	sysSigreturn = 36 // 2.2: restore user context after SIGALRM handler
 	sysListprocs = 37 // 2.5: enumerate process table (backs ps)
 	sysShellReady = 38 // deterministic startup gate for preempt fanout
+	sysKlog       = 39 // read the kernel log (backs dmesg)
 )
 
 // jumpToRing3 transitions the CPU to Ring 3 user mode via iretq.
@@ -180,6 +181,8 @@ func syscallDispatch(frame *SyscallFrame) {
 		sysSigreturnHandler(frame)
 	case sysShellReady:
 		sysShellReadyHandler(frame)
+	case sysKlog:
+		sysKlogHandler(frame)
 	default:
 		frame.RAX = 0xFFFFFFFFFFFFFFFF // -1 for invalid syscall
 	}
@@ -894,4 +897,30 @@ func setupUserspace() {
 	for {
 		hlt()
 	}
+}
+
+// --- Syscall 39: sys_klog ---
+// RDI = offset, RSI = buf, RDX = len
+//
+// Copies kernel log bytes from offset on and returns how many, 0 at the
+// end. See src/klog.go.
+
+func sysKlogHandler(frame *SyscallFrame) {
+	offset, buf, n := frame.RDI, frame.RSI, frame.RDX
+	if !userBufInRange(buf, n) {
+		frame.RAX = sysFail(fdErrBad)
+		return
+	}
+	total := uintptr(klogLen())
+	if offset >= total {
+		frame.RAX = 0
+		return
+	}
+	if n > total-offset {
+		n = total - offset
+	}
+	for i := uintptr(0); i < n; i++ {
+		*(*byte)(unsafe.Pointer(buf + i)) = klogAt(uint32(offset + i))
+	}
+	frame.RAX = n
 }
