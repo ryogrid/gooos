@@ -31,6 +31,11 @@ var serialPresent bool
 //go:linkname outb outb
 func outb(port uint16, val uint8)
 
+// outbCOM1 is outb for the serial driver, see stubs.S.
+//
+//go:linkname outbCOM1 outbCOM1
+func outbCOM1(port uint16, val uint8)
+
 // inb reads a byte from an x86 I/O port. Implemented in stubs.S.
 //
 //go:linkname inb inb
@@ -39,20 +44,20 @@ func inb(port uint16) uint8
 // serialInit initializes COM1 at 115200 baud, 8N1. A UART is there if
 // its scratch register holds what was written to it.
 func serialInit() {
-	outb(com1Scratch, 0x5A)
+	outbCOM1(com1Scratch, 0x5A)
 	first := inb(com1Scratch)
-	outb(com1Scratch, 0xA5)
+	outbCOM1(com1Scratch, 0xA5)
 	serialPresent = first == 0x5A && inb(com1Scratch) == 0xA5
 	if !serialPresent {
 		return
 	}
-	outb(com1IntEn, 0x00)     // Disable all interrupts
-	outb(com1LineCtrl, 0x80)  // Enable DLAB (set baud rate divisor)
-	outb(com1Data, 0x01)      // Divisor low byte: 1 (115200 baud)
-	outb(com1IntEn, 0x00)     // Divisor high byte: 0
-	outb(com1LineCtrl, 0x03)  // 8 bits, no parity, one stop bit
-	outb(com1FifoCtrl, 0xC7)  // Enable FIFO, clear TX/RX, 14-byte threshold
-	outb(com1ModemCtrl, 0x0B) // DTR + RTS + OUT2
+	outbCOM1(com1IntEn, 0x00)     // Disable all interrupts
+	outbCOM1(com1LineCtrl, 0x80)  // Enable DLAB (set baud rate divisor)
+	outbCOM1(com1Data, 0x01)      // Divisor low byte: 1 (115200 baud)
+	outbCOM1(com1IntEn, 0x00)     // Divisor high byte: 0
+	outbCOM1(com1LineCtrl, 0x03)  // 8 bits, no parity, one stop bit
+	outbCOM1(com1FifoCtrl, 0xC7)  // Enable FIFO, clear TX/RX, 14-byte threshold
+	outbCOM1(com1ModemCtrl, 0x0B) // DTR + RTS + OUT2
 }
 
 // serialPutChar sends a single byte to COM1.
@@ -69,7 +74,7 @@ func serialPutChar(c byte) {
 			return
 		}
 	}
-	outb(com1Data, c)
+	outbCOM1(com1Data, c)
 }
 
 // logPutChar writes one byte of kernel output to COM1 and to the

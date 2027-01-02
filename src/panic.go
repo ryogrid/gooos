@@ -97,6 +97,18 @@ func fatalMessage(s string) {
 	}
 }
 
+// runtimePutChar receives what the TinyGo runtime prints, which is the
+// message of a panic in the kernel. Called from outb in stubs.S. Takes no
+// locks, like fatalMessage.
+//
+//export runtimePutChar
+func runtimePutChar(port uint16, c byte) {
+	logPutChar(c)
+	if !bootLogOnScreen {
+		vgaConsolePutCharLocked(c)
+	}
+}
+
 const fatalAttr = uint16(0x4F00) // white on red
 
 // fatalException reports an exception in kernel mode that has no

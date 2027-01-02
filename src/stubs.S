@@ -115,8 +115,16 @@ memset:
     /* ---- outb: write byte to I/O port -------------------------------- */
     /* outb(port uint16, val uint8)                                      */
     /* SysV ABI: di = port, sil = val                                    */
+    /* The TinyGo runtime writes panic messages byte by byte with        */
+    /* outb(0x3F8, c). Nobody would see them on a machine without a       */
+    /* serial port, so that port goes to runtimePutChar in src/panic.go.  */
+    /* The serial driver itself uses outbCOM1.                            */
     .global outb
 outb:
+    cmpw    $0x3F8, %di
+    je      runtimePutChar
+    .global outbCOM1
+outbCOM1:
     movw    %di, %dx
     movb    %sil, %al
     outb    %al, %dx

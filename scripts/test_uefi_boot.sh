@@ -7,7 +7,7 @@
 # shows text. Each case is one boot; they run side by side.
 #
 # Needs OVMF (Ubuntu package: ovmf) and what scripts/make_usb.sh needs.
-# Run "make build" first. Takes about a minute.
+# Run "make build" first. Takes one to two minutes.
 
 set -u
 cd "$(dirname "$0")/.."

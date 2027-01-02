@@ -146,8 +146,9 @@ The machine has no serial port, so **a photo of the screen is the report**.
 - If there is a prompt: photograph the lines above it. If the keyboard works, run
   `dmesg` and photograph its pages. Any key shows the next page, `q` stops.
 - If there is no prompt: photograph the last lines on the screen. The last one
-  names the step that did not finish. A red line on top starting with `FATAL`
-  is an error in the kernel, and its `rip=` value tells where.
+  names the step that did not finish. A line starting with `FATAL` (red, at the
+  top) or `panic:` is an error in the kernel, and the address in it tells where.
+  It belongs to one particular build, so keep that `tmp/kernel.bin`.
 
 Then try another entry of the boot menu:
 
