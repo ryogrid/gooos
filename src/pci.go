@@ -76,7 +76,7 @@ var (
 	e1000PCI   PCIDevice
 	e1000Found bool
 
-	pciDevices     [64]PCIDevice
+	pciDevices     [96]PCIDevice
 	pciDeviceCount int
 )
 
@@ -220,10 +220,32 @@ func (d *PCIDevice) capability(id uint8) uint8 {
 	return 0
 }
 
+// enableBridges turns on memory decoding and bus mastering in every
+// bridge above this function. Firmware does that only for devices it
+// used itself.
+func (d *PCIDevice) enableBridges() {
+	for i := 0; i < pciDeviceCount; i++ {
+		b := &pciDevices[i]
+		if b.Class>>8 != 0x0604 {
+			continue
+		}
+		buses := b.read(0x18) // primary, secondary, subordinate
+		if d.Bus < uint8(buses>>8) || d.Bus > uint8(buses>>16) {
+			continue
+		}
+		cmd := b.read(pciOffCommand) & 0xFFFF
+		want := cmd | uint32(pciCmdMemSpace|pciCmdBusMaster)
+		if cmd != want {
+			b.write(pciOffCommand, want)
+		}
+	}
+}
+
 // enable brings a function to full power, turns off link power
 // management, and turns on memory space and bus mastering. Legacy
 // interrupts are off: these drivers poll.
 func (d *PCIDevice) enable() {
+	d.enableBridges()
 	if pm := d.capability(pciCapPower); pm != 0 {
 		if state := d.read(pm + 4); state&3 != 0 {
 			d.write(pm+4, state&^3)

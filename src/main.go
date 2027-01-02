@@ -106,7 +106,7 @@ func handleDivisionError(vector uint64) {
 // not have a specific handler registered. Sends EOI so the PIC is not
 // left stuck.
 func handleDefaultIRQ(vector uint64) {
-	if ioapicActive {
+	if ioapicActive || lapicInService(vector) {
 		lapicSendEOI()
 	} else {
 		irq := uint8(vector - 32)
@@ -153,6 +153,9 @@ func main() {
 	memMapLog()
 	acpiInit()
 	hpetDisableLegacy()
+	if bootIsMB2 {
+		ioapicQuiet()
+	}
 	tscCalibrate()
 
 	// Remap 8259A PIC: IRQ 0-7 -> vectors 32-39, IRQ 8-15 -> vectors 40-47.

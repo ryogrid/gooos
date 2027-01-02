@@ -14,11 +14,15 @@ const (
 	lapicRegID   = uintptr(0x020)      // APIC ID register (bits 24-31)
 	lapicRegTPR  = uintptr(0x080)      // Task Priority Register
 	lapicRegEOI  = uintptr(0x0B0)      // End-of-Interrupt register
+	lapicRegISR  = uintptr(0x100)      // In-Service Register (8 x 32 bits, 16 bytes apart)
 	lapicRegSVR  = uintptr(0x0F0)      // Spurious Interrupt Vector Register
 	lapicRegICRL = uintptr(0x300)      // Interrupt Command Register (low)
 	lapicRegICRH = uintptr(0x310)      // Interrupt Command Register (high)
 	lapicRegLVT0 = uintptr(0x350)      // LVT LINT0 register
 	lapicRegLVT1 = uintptr(0x360)      // LVT LINT1 register
+	lapicRegLVTT = uintptr(0x330)      // LVT Thermal register
+	lapicRegLVTP = uintptr(0x340)      // LVT Performance Counter register
+	lapicRegLVTE = uintptr(0x370)      // LVT Error register
 
 	// LAPIC timer registers (SMP v2).
 	lapicRegLVTTimer     = uintptr(0x320) // LVT Timer register
@@ -111,6 +115,25 @@ func lapicSendEOI() {
 	lapicWrite(lapicRegEOI, 0)
 }
 
+// lapicInService reports whether this CPU's local APIC delivered the
+// interrupt that is being handled, in which case it waits for an EOI.
+// Interrupts from the 8259 do not show up there.
+//
+//go:nosplit
+func lapicInService(vector uint64) bool {
+	reg := lapicRegISR + uintptr(vector/32)*16
+	return lapicRead(reg)>>(vector%32)&1 != 0
+}
+
+func lapicAnyInService() bool {
+	for i := uintptr(0); i < 8; i++ {
+		if lapicRead(lapicRegISR+i*16) != 0 {
+			return true
+		}
+	}
+	return false
+}
+
 // restoreBSPVirtualWire reasserts BSP-side PIC pass-through after late
 // boot transitions. On affected SMP boots, keyboard IRQ1 can stop
 // arriving once the shell reaches ShellReady and AP release begins even
@@ -190,6 +213,19 @@ func lapicEarlyInit() {
 	svr := lapicRead(lapicRegSVR)
 	lapicWrite(lapicRegSVR, svr|(1<<8)|0xFF)
 	lapicWrite(lapicRegTPR, 0)
+
+	// Firmware may have left its own timer running and an interrupt of
+	// it unacknowledged.
+	const masked = 1 << 16
+	lapicWrite(lapicRegLVTTimer, masked)
+	lapicWrite(lapicRegTimerInitCnt, 0)
+	lapicWrite(lapicRegLVTT, masked)
+	lapicWrite(lapicRegLVTP, masked)
+	lapicWrite(lapicRegLVTE, masked)
+	for i := 0; i < 256 && lapicAnyInService(); i++ {
+		lapicSendEOI()
+	}
+
 	lapicWrite(lapicRegLVT0, 0x00000700) // ExtINT, unmasked
 	lapicWrite(lapicRegLVT1, 0x00000400) // NMI, unmasked
 }

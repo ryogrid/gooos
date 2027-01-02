@@ -49,5 +49,8 @@ func go_interrupt_handler(vector uint64, errorCode uint64, framePtr uintptr) {
 		if frame.CS&3 == 0 {
 			fatalException(vector, errorCode, frame.RIP)
 		}
+	} else if vector >= 32 && vector != 0xFF && lapicInService(vector) {
+		// Something the firmware set up and nobody here expects.
+		lapicSendEOI()
 	}
 }
