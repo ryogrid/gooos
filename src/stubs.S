@@ -501,6 +501,23 @@ readPreemptDisable:
     movl    %gs:48, %eax
     ret
 
+    /* ---- memFence: full memory barrier -------------------------------- */
+    .global memFence
+memFence:
+    mfence
+    ret
+
+    /* ---- rdtsc: read the time stamp counter --------------------------- */
+    /* rdtsc() uint64. lfence keeps it from running ahead of earlier      */
+    /* instructions.                                                       */
+    .global rdtsc
+rdtsc:
+    lfence
+    rdtsc
+    shlq    $32, %rdx
+    orq     %rdx, %rax
+    ret
+
     /* ---- pause: x86 spin-wait hint ----------------------------------- */
     /* pause()                                                           */
     /* CPU pipeline hint for spin-wait loops. Reduces power and avoids   */

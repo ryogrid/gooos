@@ -1,5 +1,6 @@
 /*
- * src/boot.S — Multiboot 1 header, 32->64-bit bootstrap, call into TinyGo.
+ * src/boot.S — Multiboot 1 and 2 headers, 32->64-bit bootstrap, call into
+ * TinyGo.
  *
  * Assembled by GNU `as` into an ELF64 relocatable (mixed .code32 / .code64
  * via explicit directives), then linked together with the TinyGo-emitted
@@ -19,6 +20,36 @@
     .long MB_FLAGS
     .long MB_CHECKSUM
 
+    /* ---- Multiboot 2 header ----------------------------------------- */
+    /* Used for UEFI boots: only Multiboot 2 passes the ACPI RSDP there.  */
+    /* Must be 8-byte aligned and within the first 32 KiB of the file.    */
+    /* See impldoc/real_machine/01_boot_and_platform.md.                  */
+    .set MB2_MAGIC,      0xE85250D6
+    .set MB2_ARCH_I386,  0
+    .set MB2_BOOT_MAGIC, 0x36D76289  /* EAX when loaded via Multiboot 2   */
+    .align 8
+mb2_header:
+    .long MB2_MAGIC
+    .long MB2_ARCH_I386
+    .long mb2_header_end - mb2_header
+    .long 0x100000000 - (MB2_MAGIC + MB2_ARCH_I386 + (mb2_header_end - mb2_header))
+    /* Framebuffer tag: any size, 32 bits per pixel. Optional, so that a
+     * machine without a graphics mode still boots. */
+    .align 8
+mb2_fb_tag:
+    .short 5                         /* type: framebuffer                 */
+    .short 1                         /* flags: optional                   */
+    .long  mb2_fb_tag_end - mb2_fb_tag
+    .long  0                         /* width:  no preference             */
+    .long  0                         /* height: no preference             */
+    .long  32                        /* depth                             */
+mb2_fb_tag_end:
+    .align 8
+    .short 0                         /* end tag                           */
+    .short 0
+    .long  8
+mb2_header_end:
+
     /* ---- BSS: stack + page tables ----------------------------------- */
     /* Use the bare .bss directive (not .section .bss, ...). Assemblers  */
     /* are picky about re-declaring well-known ELF sections with         */
@@ -32,6 +63,16 @@
     .global early_percpu_bsp
 early_percpu_bsp:
     .skip 64
+
+    /* Boot loader magic and a copy of the Multiboot 2 information. The
+     * original may lie above the 1 GiB identity map, and the page
+     * allocator would overwrite it. */
+    .set BOOT_INFO_MAX, 32768
+    .align 8
+boot_info:
+    .skip BOOT_INFO_MAX
+boot_magic:
+    .skip 4
 
     .align 16
 stack_bottom:
@@ -79,6 +120,22 @@ _start:
     movl    $stack_top, %esp
     cld
 
+    /* Keep the boot loader's magic, and copy its information structure
+     * while paging is off and any address below 4 GiB can be read. The
+     * first word of a Multiboot 2 structure is its total size. */
+    movl    %eax, boot_magic
+    cmpl    $MB2_BOOT_MAGIC, %eax
+    jne     2f
+    movl    (%ebx), %ecx
+    cmpl    $BOOT_INFO_MAX, %ecx
+    jbe     1f
+    movl    $BOOT_INFO_MAX, %ecx
+1:
+    movl    %ebx, %esi
+    movl    $boot_info, %edi
+    rep movsb
+2:
+
     /* PML4[0] = &pdp | PRESENT | WRITE */
     movl    $pdp, %eax
     orl     $0x03, %eax
@@ -109,9 +166,9 @@ _start:
     movl    $pml4, %eax
     movl    %eax, %cr3
 
-    /* CR4.PAE (bit 5) = 1 */
-    movl    %cr4, %eax
-    orl     $(1 << 5), %eax
+    /* CR4 = PAE (bit 5) only. Firmware may have left SMEP, SMAP or PGE
+     * on, and the kernel writes to user pages through their addresses. */
+    movl    $(1 << 5), %eax
     movl    %eax, %cr4
 
     /* EFER.LME (bit 8) = 1 via MSR 0xC0000080 */
@@ -120,8 +177,11 @@ _start:
     orl     $(1 << 8), %eax
     wrmsr
 
-    /* CR0.PG (bit 31) = 1 -- paging on, CPU enters compatibility mode. */
+    /* CR0.PG (bit 31) = 1 -- paging on, CPU enters compatibility mode.
+     * CD (30), NW (29) and WP (16) are cleared: caches on, and no write
+     * protection against the kernel. */
     movl    %cr0, %eax
+    andl    $0x9FFEFFFF, %eax
     orl     $(1 << 31), %eax
     movl    %eax, %cr0
 
@@ -163,6 +223,18 @@ hang:
     cli
     hlt
     jmp     hang
+
+    /* bootMagicValue() uint32 -- EAX at entry. */
+    .global bootMagicValue
+bootMagicValue:
+    movl    boot_magic(%rip), %eax
+    ret
+
+    /* bootInfoAddr() uintptr -- the copied Multiboot 2 information. */
+    .global bootInfoAddr
+bootInfoAddr:
+    leaq    boot_info(%rip), %rax
+    ret
 
     /* Mark the stack as non-executable to silence linker warnings. */
     .section .note.GNU-stack,"",@progbits

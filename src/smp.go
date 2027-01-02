@@ -1,6 +1,6 @@
 // src/smp.go -- Symmetric Multi-Processing: AP discovery and boot.
 //
-// Discovers Application Processors via ACPI MADT, copies a real-mode
+// Counts Application Processors via ACPI MADT (acpi.go), copies a real-mode
 // trampoline below 1 MiB, and boots APs with the INIT-SIPI-SIPI
 // sequence via Local APIC inter-processor interrupts.
 
@@ -12,6 +12,7 @@ import "unsafe"
 const (
 	lapicBase    = uintptr(0xFEE00000) // Default LAPIC MMIO base address
 	lapicRegID   = uintptr(0x020)      // APIC ID register (bits 24-31)
+	lapicRegTPR  = uintptr(0x080)      // Task Priority Register
 	lapicRegEOI  = uintptr(0x0B0)      // End-of-Interrupt register
 	lapicRegSVR  = uintptr(0x0F0)      // Spurious Interrupt Vector Register
 	lapicRegICRL = uintptr(0x300)      // Interrupt Command Register (low)
@@ -89,13 +90,17 @@ func trampolineEndAddr() uintptr
 func apEntryAddr() uintptr
 
 // lapicRead reads a 32-bit Local APIC register via MMIO.
+//
+//go:nosplit
 func lapicRead(reg uintptr) uint32 {
-	return *(*uint32)(unsafe.Pointer(lapicBase + reg))
+	return mmioRead32(lapicBase + reg)
 }
 
 // lapicWrite writes a 32-bit Local APIC register via MMIO.
+//
+//go:nosplit
 func lapicWrite(reg uintptr, val uint32) {
-	*(*uint32)(unsafe.Pointer(lapicBase + reg)) = val
+	mmioWrite32(lapicBase+reg, val)
 }
 
 // lapicSendEOI signals end-of-interrupt to the Local APIC.
@@ -111,13 +116,11 @@ func lapicSendEOI() {
 // arriving once the shell reaches ShellReady and AP release begins even
 // though the original boot-time LAPIC/PIC setup succeeded. Rewriting the
 // BSP's virtual-wire state here is deterministic and low-risk: BSP keeps
-// ExtINT on LINT0, NMI on LINT1, and both PICs fully unmasked in the
-// non-IOAPIC path.
+// ExtINT on LINT0, NMI on LINT1, and the PIC masks as set by pic.go.
 func restoreBSPVirtualWire() {
 	lapicWrite(lapicRegLVT0, 0x00000700) // ExtINT, unmasked
 	lapicWrite(lapicRegLVT1, 0x00000400) // NMI, unmasked
-	outb(pic1Data, 0x00)
-	outb(pic2Data, 0x00)
+	picWriteMasks()
 }
 
 // lapicWaitICR spins until the ICR delivery status bit (12) is idle,
@@ -147,41 +150,73 @@ func lapicWaitICR() {
 	}
 }
 
-// ioDelay performs a short delay (~1 µs per iteration) using port 0x80.
-func ioDelay(us int) {
-	for i := 0; i < us; i++ {
-		outb(0x80, 0)
+// lapicEnableMMIO puts this CPU's local APIC into the mode gooos uses:
+// enabled, with memory-mapped registers at the default address. Firmware
+// may leave it in x2APIC mode, where those registers do not work. That
+// mode can only be left through the disabled state.
+//
+//go:nosplit
+func lapicEnableMMIO() {
+	const (
+		ia32APICBase = 0x1B
+		apicEnable   = uint64(1 << 11)
+		apicX2       = uint64(1 << 10)
+		apicBSP      = uint64(1 << 8)
+	)
+	v := rdmsr(ia32APICBase)
+	want := v&apicBSP | uint64(lapicBase) | apicEnable
+	if v == want {
+		return
 	}
+	if v&apicX2 != 0 {
+		wrmsr(ia32APICBase, v&apicBSP|uint64(lapicBase))
+	}
+	wrmsr(ia32APICBase, want)
 }
 
-// smpInit discovers APs, boots them via INIT-SIPI-SIPI, and reports
-// the total core count on VGA and serial.
-func smpInit() {
-	// Map LAPIC MMIO page (0xFEE00000) as identity-mapped,
-	// uncacheable. This address is ABOVE the 1 GiB boot identity
-	// map, so a 4 KiB mapPage is required. The PML4[0] → PDP[3]
-	// entry is shared with child processes via newProcPML4's full
-	// PDP copy.
+// lapicEarlyInit maps and enables the BSP's local APIC and lets the 8259
+// through LINT0. Runs before interrupts are enabled: after a UEFI boot
+// LINT0 may be masked, and no timer tick would arrive.
+func lapicEarlyInit() {
+	lapicEnableMMIO()
+
+	// Identity-mapped and uncacheable. 0xFEE00000 is above the 1 GiB
+	// boot identity map, so a 4 KiB mapPage is required. newProcPML4
+	// copies the PDP[3] entry into child processes.
 	mapPage(lapicBase, lapicBase, pagePresent|pageWrite|pagePCD|pagePWT)
 
-	// Configure LVT LINT0 for ExtINT (PIC pass-through) and LINT1 for NMI
-	// before enabling the LAPIC, to preserve PIC interrupt delivery.
-	lapicWrite(lapicRegLVT0, 0x00000700) // ExtINT, unmasked
-	lapicWrite(lapicRegLVT1, 0x00000400) // NMI, unmasked
-
-	// Enable LAPIC: set software-enable bit (8) and spurious vector (0xFF).
+	// Software-enable first: while the APIC is disabled, the LVT mask
+	// bits cannot be cleared on real hardware.
 	svr := lapicRead(lapicRegSVR)
 	lapicWrite(lapicRegSVR, svr|(1<<8)|0xFF)
+	lapicWrite(lapicRegTPR, 0)
+	lapicWrite(lapicRegLVT0, 0x00000700) // ExtINT, unmasked
+	lapicWrite(lapicRegLVT1, 0x00000400) // NMI, unmasked
+}
 
+// smpInit counts APs, boots them via INIT-SIPI-SIPI, and reports
+// the total core count on VGA and serial.
+func smpInit() {
+	// The LAPIC was mapped and enabled by lapicEarlyInit.
 	bspID := lapicRead(lapicRegID) >> 24
 	serialPrintln("SMP: BSP APIC ID=" + utoa(uint64(bspID)))
 
 	// Try ACPI MADT to learn expected AP count.
-	expectedAPs := detectAPsFromACPI(bspID)
+	expectedAPs := acpiCountAPs(bspID)
 	if expectedAPs > 0 {
 		serialPrintln("SMP: MADT reports " + utoa(uint64(expectedAPs)) + " APs")
 	} else {
 		serialPrintln("SMP: MADT not found, using broadcast")
+	}
+
+	if optNoSMP || !memRangeAvailable(trampPhys, pageSize) {
+		if optNoSMP {
+			serialPrintln("SMP: other CPUs not started (nosmp)")
+		} else {
+			serialPrintln("SMP: other CPUs not started, page 0x8000 is reserved")
+		}
+		smpReport(1)
+		return
 	}
 
 	// Copy trampoline blob to physical address 0x8000.
@@ -220,7 +255,7 @@ func smpInit() {
 	lapicWrite(lapicRegICRL, icrSIPI|trampSIPIVec)
 
 	// Wait 200 µs.
-	ioDelay(200)
+	udelay(200)
 
 	// Send second SIPI (retry per Intel spec).
 	lapicWaitICR()
@@ -244,9 +279,11 @@ func smpInit() {
 	}
 
 	apCount := *(*uint32)(unsafe.Pointer(trampPhys + trampOffCounter))
-	totalCores := uint64(apCount) + 1 // +1 for BSP
-	numCoresOnline = uint32(totalCores)
+	smpReport(uint64(apCount) + 1) // +1 for BSP
+}
 
+func smpReport(totalCores uint64) {
+	numCoresOnline = uint32(totalCores)
 	msg := "SMP: " + utoa(totalCores) + " cores online"
 	vgaWriteLine(19, msg)
 	serialPrintln(msg)
@@ -260,6 +297,11 @@ func smpInit() {
 func apEntry(apIndex uint64) {
 	// Initialize per-CPU storage for this AP before any per-CPU access.
 	percpuInitAP(apIndex)
+
+	// Same page attribute table as the BSP before anything can write to
+	// the framebuffer, and a usable local APIC.
+	patInit()
+	lapicEnableMMIO()
 
 	// Wait for BSP to finish gdtInit (populates canonical gdtTable
 	// entries that gdtInitPerCPU copies from). gooosPause() provides
@@ -370,111 +412,4 @@ func apSchedulerEntry() {
 		}
 	}
 	kschedLoop()
-}
-
-// ---------- ACPI MADT Parsing ----------
-
-// detectAPsFromACPI searches ACPI tables for the MADT and returns the
-// number of enabled APs (excluding the BSP). Returns 0 on failure.
-func detectAPsFromACPI(bspAPICID uint32) int {
-	rsdp := findRSDP()
-	if rsdp == 0 {
-		return 0
-	}
-
-	// RSDP offset 16: RSDT physical address (4 bytes).
-	rsdtAddr := uintptr(*(*uint32)(unsafe.Pointer(rsdp + 16)))
-	if rsdtAddr == 0 || rsdtAddr >= 0x40000000 {
-		return 0 // Outside identity-mapped region
-	}
-
-	// Verify RSDT signature "RSDT".
-	sig := (*[4]byte)(unsafe.Pointer(rsdtAddr))
-	if sig[0] != 'R' || sig[1] != 'S' || sig[2] != 'D' || sig[3] != 'T' {
-		return 0
-	}
-
-	// RSDT header: length at offset 4. Entries (4-byte pointers) at offset 36.
-	length := uintptr(*(*uint32)(unsafe.Pointer(rsdtAddr + 4)))
-	numEntries := (length - 36) / 4
-
-	for i := uintptr(0); i < numEntries; i++ {
-		tableAddr := uintptr(*(*uint32)(unsafe.Pointer(rsdtAddr + 36 + i*4)))
-		if tableAddr == 0 || tableAddr >= 0x40000000 {
-			continue
-		}
-		// Check for MADT signature "APIC".
-		tsig := (*[4]byte)(unsafe.Pointer(tableAddr))
-		if tsig[0] == 'A' && tsig[1] == 'P' && tsig[2] == 'I' && tsig[3] == 'C' {
-			return parseMADT(tableAddr, bspAPICID)
-		}
-	}
-	return 0
-}
-
-// findRSDP searches standard BIOS memory areas for the ACPI RSDP
-// signature "RSD PTR " (8 bytes, 16-byte aligned).
-func findRSDP() uintptr {
-	// Search main BIOS ROM area: 0xE0000 - 0xFFFFF.
-	for addr := uintptr(0xE0000); addr < 0x100000; addr += 16 {
-		if matchRSDP(addr) {
-			return addr
-		}
-	}
-	// Search EBDA (segment address at BDA 0x040E).
-	ebdaSeg := *(*uint16)(unsafe.Pointer(uintptr(0x040E)))
-	ebdaBase := uintptr(ebdaSeg) << 4
-	if ebdaBase > 0 && ebdaBase < 0xA0000 {
-		limit := ebdaBase + 1024
-		for addr := ebdaBase; addr < limit; addr += 16 {
-			if matchRSDP(addr) {
-				return addr
-			}
-		}
-	}
-	return 0
-}
-
-// matchRSDP checks whether the 8-byte signature at addr is "RSD PTR ".
-func matchRSDP(addr uintptr) bool {
-	p := (*[8]byte)(unsafe.Pointer(addr))
-	return p[0] == 'R' && p[1] == 'S' && p[2] == 'D' && p[3] == ' ' &&
-		p[4] == 'P' && p[5] == 'T' && p[6] == 'R' && p[7] == ' '
-}
-
-// parseMADT walks MADT entries and counts enabled processors other
-// than the BSP.
-func parseMADT(madtAddr uintptr, bspAPICID uint32) int {
-	length := uintptr(*(*uint32)(unsafe.Pointer(madtAddr + 4)))
-	apCount := 0
-
-	// MADT entries start at offset 44.
-	offset := uintptr(44)
-	for offset+2 <= length {
-		entryType := *(*byte)(unsafe.Pointer(madtAddr + offset))
-		entryLen := uintptr(*(*byte)(unsafe.Pointer(madtAddr + offset + 1)))
-		if entryLen < 2 {
-			break // Prevent infinite loop on malformed table
-		}
-
-		if entryType == 0 && entryLen >= 8 {
-			// Type 0: Processor Local APIC entry.
-			// Offset 3: APIC ID, Offset 4: Flags (bit 0 = enabled).
-			apicID := *(*byte)(unsafe.Pointer(madtAddr + offset + 3))
-			flags := *(*uint32)(unsafe.Pointer(madtAddr + offset + 4))
-			if flags&1 != 0 && uint32(apicID) != bspAPICID {
-				apCount++
-			}
-		}
-		if entryType == 1 && entryLen >= 12 {
-			// Type 1: IOAPIC entry.
-			// Offset 4: IOAPIC MMIO base address (4 bytes).
-			addr := uintptr(*(*uint32)(unsafe.Pointer(madtAddr + offset + 4)))
-			if ioapicBase == 0 && addr != 0 {
-				ioapicBase = addr
-			}
-		}
-		offset += entryLen
-	}
-	return apCount
 }

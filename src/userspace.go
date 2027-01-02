@@ -582,18 +582,17 @@ func sysVgaWriteAtHandler(frame *SyscallFrame) {
 	if attr == 0 {
 		attr = 0x0F // default: white on black
 	}
-	vga := (*[vgaCells]uint16)(unsafe.Pointer(uintptr(0xB8000)))
-	offset := row*vgaWidth + col
-	vga[offset] = uint16(ch) | (attr << 8)
+	flags := vgaLock.Acquire()
+	screenSet(row*vgaWidth+col, uint16(ch)|(attr<<8))
+	vgaLock.Release(flags)
 	frame.RAX = 0
 }
 
 // --- Syscall 20: sys_vga_set_cursor ---
 // RDI = row, RSI = col
 //
-// Moves the hardware blinking cursor by programming the VGA CRT
-// controller (ports 0x3D4/0x3D5). Also updates the kernel's
-// software cursor position (vgaCursorRow/Col).
+// Shows the cursor at (row, col), see screenCursor. Also updates the
+// kernel's software cursor position (vgaCursorRow/Col).
 
 func sysVgaSetCursorHandler(frame *SyscallFrame) {
 	row := int(frame.RDI)
@@ -605,23 +604,7 @@ func sysVgaSetCursorHandler(frame *SyscallFrame) {
 	flags := vgaLock.Acquire()
 	vgaCursorRow = row
 	vgaCursorCol = col
-
-	// Enable the hardware cursor with a standard underline shape
-	// (scanlines 14-15). Register 0x0A bit 5 = cursor-disable; clear
-	// it and set the start scanline. Register 0x0B sets the end
-	// scanline. Needed because QEMU may boot with the cursor disabled
-	// or with start > end (which also hides it).
-	outb(0x3D4, 0x0A)
-	outb(0x3D5, 14) // cursor start scanline (bit 5 = 0 enables)
-	outb(0x3D4, 0x0B)
-	outb(0x3D5, 15) // cursor end scanline
-
-	// Program the cursor position (high byte = 0x0E, low = 0x0F).
-	pos := uint16(row*vgaWidth + col)
-	outb(0x3D4, 0x0F)
-	outb(0x3D5, uint8(pos&0xFF))
-	outb(0x3D4, 0x0E)
-	outb(0x3D5, uint8((pos>>8)&0xFF))
+	screenCursor(row*vgaWidth + col)
 	vgaLock.Release(flags)
 	frame.RAX = 0
 }

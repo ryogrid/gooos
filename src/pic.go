@@ -1,7 +1,7 @@
 // src/pic.go -- 8259A PIC (Programmable Interrupt Controller) driver.
 //
 // Remaps master PIC to vectors 32-39 and slave PIC to vectors 40-47,
-// then unmasks all IRQs. Provides picSendEOI for acknowledging interrupts.
+// then unmasks the IRQs that have a driver. Provides picSendEOI for acknowledging interrupts.
 
 package main
 
@@ -27,12 +27,11 @@ const (
 )
 
 // picRemap remaps the 8259A PICs so that IRQ 0-7 map to vectors 32-39
-// and IRQ 8-15 map to vectors 40-47. Unmasks all IRQs after remap.
+// and IRQ 8-15 map to vectors 40-47. Only the timer, the keyboard and the
+// cascade are unmasked: on a real machine firmware may have left a device
+// active that holds a level-triggered line, and a line without a driver
+// would then interrupt forever.
 func picRemap() {
-	// Save current masks.
-	mask1 := inb(pic1Data)
-	mask2 := inb(pic2Data)
-
 	// ICW1: start initialization sequence (cascade mode, ICW4 needed).
 	outb(pic1Cmd, icw1Init)
 	outb(pic2Cmd, icw1Init)
@@ -49,13 +48,36 @@ func picRemap() {
 	outb(pic1Data, icw4Auto)
 	outb(pic2Data, icw4Auto)
 
-	// Restore saved masks.
-	outb(pic1Data, mask1)
-	outb(pic2Data, mask2)
+	picWriteMasks()
+}
 
-	// Unmask all IRQs on both PICs (clear all mask bits).
-	outb(pic1Data, 0x00)
-	outb(pic2Data, 0x00)
+// Interrupt masks of both PICs, a set bit masks the line.
+var (
+	picMask1 = uint8(0xF8) // IRQ0 timer, IRQ1 keyboard, IRQ2 cascade
+	picMask2 = uint8(0xFF)
+)
+
+func picWriteMasks() {
+	outb(pic1Data, picMask1)
+	outb(pic2Data, picMask2)
+}
+
+func picMaskIRQ(irq uint8) {
+	if irq < 8 {
+		picMask1 |= 1 << irq
+	} else {
+		picMask2 |= 1 << (irq - 8)
+	}
+	picWriteMasks()
+}
+
+func picUnmaskIRQ(irq uint8) {
+	if irq < 8 {
+		picMask1 &^= 1 << irq
+	} else if irq < 16 {
+		picMask2 &^= 1 << (irq - 8)
+	}
+	picWriteMasks()
 }
 
 // picSendEOI sends an End-of-Interrupt signal to the PIC(s).

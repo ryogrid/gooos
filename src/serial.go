@@ -19,7 +19,12 @@ const (
 	com1LineCtrl  = com1Port + 3 // Line control register
 	com1ModemCtrl = com1Port + 4 // Modem control register
 	com1LineStat  = com1Port + 5 // Line status register
+	com1Scratch   = com1Port + 7 // Scratch register
 )
+
+// serialPresent is false on machines without a COM1 UART. Output then
+// goes only to the kernel log (src/klog.go).
+var serialPresent bool
 
 // outb writes a byte to an x86 I/O port. Implemented in stubs.S.
 //
@@ -31,8 +36,16 @@ func outb(port uint16, val uint8)
 //go:linkname inb inb
 func inb(port uint16) uint8
 
-// serialInit initializes COM1 at 115200 baud, 8N1.
+// serialInit initializes COM1 at 115200 baud, 8N1. A UART is there if
+// its scratch register holds what was written to it.
 func serialInit() {
+	outb(com1Scratch, 0x5A)
+	first := inb(com1Scratch)
+	outb(com1Scratch, 0xA5)
+	serialPresent = first == 0x5A && inb(com1Scratch) == 0xA5
+	if !serialPresent {
+		return
+	}
 	outb(com1IntEn, 0x00)     // Disable all interrupts
 	outb(com1LineCtrl, 0x80)  // Enable DLAB (set baud rate divisor)
 	outb(com1Data, 0x01)      // Divisor low byte: 1 (115200 baud)
@@ -43,24 +56,42 @@ func serialInit() {
 }
 
 // serialPutChar sends a single byte to COM1.
-// Waits for the transmit holding register to be empty before writing.
+// Waits for the transmit holding register to be empty before writing,
+// but not forever: at 115200 baud a byte takes 87 us, and each port read
+// about 1 us. A UART that stays busy is not used any more.
 func serialPutChar(c byte) {
-	for inb(com1LineStat)&0x20 == 0 {
+	if !serialPresent {
+		return
+	}
+	for i := 0; inb(com1LineStat)&0x20 == 0; i++ {
+		if i > 1000000 {
+			serialPresent = false
+			return
+		}
 	}
 	outb(com1Data, c)
+}
+
+// logPutChar writes one byte of kernel output to COM1 and to the
+// in-memory log.
+//
+//go:nosplit
+func logPutChar(c byte) {
+	klogPutChar(c)
+	serialPutChar(c)
 }
 
 //go:nosplit
 func serialWriteStringUnlocked(s string) {
 	for i := 0; i < len(s); i++ {
-		serialPutChar(s[i])
+		logPutChar(s[i])
 	}
 }
 
 //go:nosplit
 func serialWriteBytesUnlocked(b []byte) {
 	for i := 0; i < len(b); i++ {
-		serialPutChar(b[i])
+		logPutChar(b[i])
 	}
 }
 
@@ -83,8 +114,8 @@ func serialPrint(s string) {
 func serialPrintln(s string) {
 	flags := serialLock.Acquire()
 	serialWriteStringUnlocked(s)
-	serialPutChar('\r')
-	serialPutChar('\n')
+	logPutChar('\r')
+	logPutChar('\n')
 	serialLock.Release(flags)
 }
 

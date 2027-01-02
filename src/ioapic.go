@@ -58,7 +58,7 @@ func ioapicMaskIRQ(irq uint8) {
 }
 
 // ioapicInit discovers and programs the IOAPIC. Must be called
-// after smpInit (LAPIC enabled) and after parseMADT has set
+// after smpInit (LAPIC enabled) and after acpiCountAPs has set
 // ioapicBase. Disables the legacy PIC once IOAPIC is active.
 func ioapicInit() {
 	if ioapicBase == 0 {

@@ -16,16 +16,16 @@ only the real machine can verify it.
 
 ## 2. Boot and platform
 
-- [ ] 2.1 Multiboot 2 header, copy of the boot information, defined CR0/CR4 (`boot.S`)
+- [x] 2.1 Multiboot 2 header, copy of the boot information, defined CR0/CR4 (`boot.S`)
 - [ ] 2.2 Tag parser and kernel options (`src/bootinfo.go`), `grub.cfg` for UEFI
-- [ ] 2.3 Page allocator that follows the memory map (`src/memmap.go`, `src/vm.go`)
-- [ ] 2.4 MMIO window shared by all processes, write-combining (`src/mmio.go`)
+- [x] 2.3 Page allocator that follows the memory map (`src/memmap.go`, `src/vm.go`)
+- [x] 2.4 MMIO window shared by all processes, write-combining (`src/mmio.go`)
 - [ ] 2.5 Kernel log in memory, UART detection (`src/klog.go`, `src/serial.go`)
-- [ ] 2.6 TSC calibration, tick source with local APIC fallback, PIC masks (`src/timing.go`)
-- [ ] 2.7 ACPI through RSDP/XSDT at any address (`src/acpi.go`)
-- [ ] 2.8 AP trampoline: caches, page attribute table, `nosmp`
+- [x] 2.6 TSC calibration, tick source with local APIC fallback, PIC masks (`src/timing.go`)
+- [x] 2.7 ACPI through RSDP/XSDT at any address (`src/acpi.go`)
+- [x] 2.8 AP trampoline: caches, page attribute table, `nosmp`
 - [ ] 2.9 PCI: full scan, 64-bit BARs, capabilities
-- [ ] 2.10 Reporter for unexpected exceptions in the kernel
+- [x] 2.10 Reporter for unexpected exceptions in the kernel
 - [ ] 2.11 `sys_klog`, `dmesg` built-in, hardware summary at the prompt
 
 ## 3. Screen

@@ -77,6 +77,45 @@ func bytesToString(b []byte) string {
 	return *(*string)(unsafe.Pointer(&b))
 }
 
+// fatalMessage prints s on the top row of the screen and to the log and
+// stops this CPU. Takes no console lock, whoever holds it may be the one
+// that failed.
+//
+//go:nosplit
+func fatalMessage(s string) {
+	cli()
+	for i := 0; i < vgaWidth; i++ {
+		screenSet(i, ' '|fatalAttr)
+	}
+	for i := 0; i < len(s) && i < vgaWidth; i++ {
+		screenSet(i, uint16(s[i])|fatalAttr)
+	}
+	serialPrint("\r\n")
+	serialPrintln(s)
+	for {
+		hlt()
+	}
+}
+
+const fatalAttr = uint16(0x4F00) // white on red
+
+// fatalException reports an exception in kernel mode that has no
+// handler. Returning would execute the faulting instruction again, for
+// example the ud2 at the end of a TinyGo panic, without end.
+//
+//go:nosplit
+func fatalException(vector, errorCode uint64, rip uintptr) {
+	off := appendStr(panicHexBuf[:], 0, "FATAL: exception ")
+	off = appendDec(panicHexBuf[:], off, vector)
+	off = appendStr(panicHexBuf[:], off, " err=")
+	off = appendDec(panicHexBuf[:], off, errorCode)
+	off = appendStr(panicHexBuf[:], off, " rip=")
+	off = appendHex(panicHexBuf[:], off, uint64(rip))
+	off = appendStr(panicHexBuf[:], off, " cpu=")
+	off = appendDec(panicHexBuf[:], off, uint64(cpuID()))
+	fatalMessage(bytesToString(panicHexBuf[:off]))
+}
+
 // gooosStackOverflow is invoked from the patched
 // internal/task.Pause() when a goroutine's stack canary check
 // fails. Prints the offending Task pointer plus its stackTop /

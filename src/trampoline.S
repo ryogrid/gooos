@@ -50,7 +50,10 @@ trampoline_start:
     lgdt    (TRAMP_BASE + TRAMP_GDTPTR)
 
     /* Enable protected mode: set CR0.PE (bit 0). */
+    /* CD (30) and NW (29) go off at the same time. INIT leaves them as
+       they were, and with caches off this CPU would crawl. */
     movl    %cr0, %eax
+    andl    $0x9FFFFFFF, %eax
     orl     $1, %eax
     movl    %eax, %cr0
 
