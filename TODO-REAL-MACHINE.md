@@ -58,7 +58,7 @@ only the real machine can verify it.
 
 ## 7. Verification
 
-- [ ] 7.1 Existing test scripts, before and after
+- [x] 7.1 Existing test scripts, before and after
 - [x] 7.2 `scripts/test_uefi_boot.sh` under OVMF
 - [x] 7.3 RTL8125 driver against the device model
 
@@ -97,3 +97,11 @@ only the real machine can verify it.
 
 - The G10's Ethernet chip has not been identified on the actual unit. The
   driver prints its XID; see [04_rtl8125_ethernet.md](impldoc/real_machine/04_rtl8125_ethernet.md).
+- Results on 2027-01-02 (QEMU 8.2.2, no KVM):
+  - `test_uefi_boot.sh`, `test_rtl8125.sh` and `test_memmap.sh` pass.
+  - 31 existing test scripts give the same result as on master: 25 pass, and
+    `test_preempt_kernel`, `test_preempt_user`, `test_goprobe_hmp`,
+    `test_smp_basic`, `test_smp_shell_distribution` and `test_tcp_latetiming`
+    fail in the same way before and after the change.
+  - Not run: `test_smp_release_gate`, `test_goprobe_longrun`,
+    `test_sleeptest_longrun`, `test_tcp_longidle`, `test_net_tap`.
