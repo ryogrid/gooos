@@ -1,17 +1,14 @@
-// src/pci.go -- Minimal PCI bus scan, limited to locating one e1000 NIC.
+// src/pci.go -- PCI bus scan and configuration space helpers.
 //
 // Uses legacy I/O-port configuration space (x86 mechanism #1): write a
 // 32-bit address word to port 0xCF8, then read/write the 32-bit data
-// word at 0xCFC. Enumerates all 256 buses × 32 devices × 8 functions
-// until it finds Intel vendor 0x8086 device 0x100E (e1000, 82540EM).
+// word at 0xCFC. That reaches the first 256 bytes of every function,
+// which is all the drivers need.
 //
-// For the first such device, we:
-//   1. Record bus/device/function, VendorID/DeviceID, BAR0, IRQ Line.
-//   2. Enable Memory Space + Bus Master in the Command register.
-//   3. Assert BAR0 is MMIO (bit 0 = 0), not I/O space.
-//
-// No attempt is made to handle IDE, multi-function enumeration quirks,
-// or capability-list traversal. See impldoc/net_pci_e1000_driver.md §2.
+// pciInit records every function in pciDevices and sets up the one the
+// e1000 driver uses (Intel 8086:100E). See
+// impldoc/net_pci_e1000_driver.md §2 and
+// impldoc/real_machine/01_boot_and_platform.md section 8.
 
 package main
 
@@ -38,7 +35,9 @@ const (
 	pciOffCommand  = uint8(0x04) // low 16 bits
 	pciOffStatus   = uint8(0x04) // high 16 bits
 	pciOffHdrType  = uint8(0x0C) // byte at +2
+	pciOffClassRev = uint8(0x08) // class code 31:8, revision 7:0
 	pciOffBAR0     = uint8(0x10)
+	pciOffCapPtr   = uint8(0x34) // low 8 bits
 	pciOffIntLine  = uint8(0x3C) // low 8 bits
 )
 
@@ -47,6 +46,13 @@ const (
 	pciCmdIOSpace   = uint16(1 << 0)
 	pciCmdMemSpace  = uint16(1 << 1)
 	pciCmdBusMaster = uint16(1 << 2)
+	pciCmdIntxOff   = uint16(1 << 10)
+)
+
+// Capability IDs.
+const (
+	pciCapPower   = 0x01
+	pciCapExpress = 0x10
 )
 
 // Intel e1000 (82540EM) identifiers.
@@ -55,10 +61,13 @@ const (
 	e1000DeviceID = uint16(0x100E)
 )
 
-// PCIDevice describes a located PCI device of interest.
+// PCIDevice describes a located PCI function. Class is the 24-bit class
+// code: base class, subclass, programming interface.
 type PCIDevice struct {
 	Bus, Device, Function uint8
 	VendorID, DeviceID    uint16
+	Class                 uint32
+	Revision              uint8
 	BAR0                  uint32
 	IRQLine               uint8
 }
@@ -66,6 +75,9 @@ type PCIDevice struct {
 var (
 	e1000PCI   PCIDevice
 	e1000Found bool
+
+	pciDevices     [64]PCIDevice
+	pciDeviceCount int
 )
 
 // pciConfigAddress composes a mechanism-#1 address word.
@@ -93,39 +105,22 @@ func pciConfigWrite32(bus, device, function, offset uint8, val uint32) {
 	outl(pciConfigData, val)
 }
 
-// pciInit scans all PCI buses for an Intel e1000 NIC. On first match,
-// records its location and enables Memory Space + Bus Master in the
-// Command register. Logs the result to serial.
+// pciInit scans all PCI buses, records every function found, and sets up
+// the first Intel e1000 NIC. Logs to serial.
 //
 // Safe to call before SMP is active. No locking needed (single caller).
 func pciInit() {
 	for bus := 0; bus < 256; bus++ {
 		for dev := 0; dev < 32; dev++ {
 			for fn := 0; fn < 8; fn++ {
-				idDword := pciConfigRead32(uint8(bus), uint8(dev), uint8(fn), pciOffVendorID)
-				vendor := uint16(idDword & 0xFFFF)
-				if vendor == 0xFFFF {
-					// No device at this function.
-					if fn == 0 {
-						break
-					}
-					continue
+				if !pciProbe(uint8(bus), uint8(dev), uint8(fn)) && fn == 0 {
+					break
 				}
-				device := uint16(idDword >> 16)
-
-				if vendor == e1000VendorID && device == e1000DeviceID && !e1000Found {
-					pciRecordE1000(uint8(bus), uint8(dev), uint8(fn), vendor, device)
-					// Keep scanning is pointless for our current needs;
-					// return to avoid touching other devices.
-					return
-				}
-
-				// If this is a single-function device (bit 7 of header
-				// type clear), skip the remaining functions.
 				if fn == 0 {
-					hdrDword := pciConfigRead32(uint8(bus), uint8(dev), uint8(fn), pciOffHdrType)
-					hdrType := uint8((hdrDword >> 16) & 0xFF)
-					if hdrType&0x80 == 0 {
+					// Single-function device: bit 7 of the header
+					// type is clear.
+					header := pciConfigRead32(uint8(bus), uint8(dev), 0, pciOffHdrType)
+					if header>>16&0x80 == 0 {
 						break
 					}
 				}
@@ -136,6 +131,114 @@ func pciInit() {
 	if !e1000Found {
 		serialPrintln("PCI: no e1000 NIC found")
 	}
+}
+
+// pciProbe records the function at bus:dev.fn. Returns false if there
+// is none.
+func pciProbe(bus, dev, fn uint8) bool {
+	id := pciConfigRead32(bus, dev, fn, pciOffVendorID)
+	vendor, device := uint16(id), uint16(id>>16)
+	if vendor == 0xFFFF {
+		return false
+	}
+	class := pciConfigRead32(bus, dev, fn, pciOffClassRev)
+	serialPrintln("PCI: " + utoa(uint64(bus)) + ":" + utoa(uint64(dev)) + "." +
+		utoa(uint64(fn)) + " id=0x" + hextoa(uint64(vendor)<<16|uint64(device)) +
+		" class=0x" + hextoa(uint64(class>>8)) + " rev=0x" + hextoa(uint64(class&0xFF)))
+	if pciDeviceCount < len(pciDevices) {
+		pciDevices[pciDeviceCount] = PCIDevice{
+			Bus: bus, Device: dev, Function: fn,
+			VendorID: vendor, DeviceID: device,
+			Class: class >> 8, Revision: uint8(class),
+		}
+		pciDeviceCount++
+	}
+	if vendor == e1000VendorID && device == e1000DeviceID && !e1000Found {
+		pciRecordE1000(bus, dev, fn, vendor, device)
+	}
+	return true
+}
+
+func (d *PCIDevice) read(offset uint8) uint32 {
+	return pciConfigRead32(d.Bus, d.Device, d.Function, offset)
+}
+
+func (d *PCIDevice) write(offset uint8, val uint32) {
+	pciConfigWrite32(d.Bus, d.Device, d.Function, offset, val)
+}
+
+// memBAR returns the address and size of the memory BAR at the given
+// index (0-5), which may be 64 bits wide, or 0, 0 if it is not a memory
+// BAR or has no address.
+func (d *PCIDevice) memBAR(index uint8) (addr, size uint64) {
+	off := pciOffBAR0 + index*4
+	lo := d.read(off)
+	if lo&1 != 0 {
+		return 0, 0
+	}
+	wide := lo>>1&3 == 2
+	hi := uint32(0)
+	if wide {
+		hi = d.read(off + 4)
+	}
+	addr = uint64(hi)<<32 | uint64(lo&^0xF)
+
+	// Size: the address bits that do not stick. Decoding is off
+	// meanwhile.
+	cmd := d.read(pciOffCommand) & 0xFFFF
+	d.write(pciOffCommand, cmd&^uint32(pciCmdMemSpace))
+	d.write(off, 0xFFFFFFFF)
+	mask := uint64(0xFFFFFFFF)<<32 | uint64(d.read(off)&^0xF)
+	if wide {
+		d.write(off+4, 0xFFFFFFFF)
+		mask = uint64(d.read(off+4))<<32 | mask&0xFFFFFFFF
+		d.write(off+4, hi)
+	}
+	d.write(off, lo)
+	d.write(pciOffCommand, cmd)
+	if addr == 0 {
+		return 0, 0
+	}
+	return addr, ^mask + 1
+}
+
+// capability returns the offset of a capability in configuration space,
+// or 0.
+func (d *PCIDevice) capability(id uint8) uint8 {
+	if d.read(pciOffStatus)>>16&0x10 == 0 {
+		return 0
+	}
+	ptr := uint8(d.read(pciOffCapPtr)) &^ 3
+	for i := 0; i < 48 && ptr >= 0x40; i++ {
+		header := d.read(ptr)
+		if uint8(header) == id {
+			return ptr
+		}
+		ptr = uint8(header>>8) &^ 3
+	}
+	return 0
+}
+
+// enable brings a function to full power, turns off link power
+// management, and turns on memory space and bus mastering. Legacy
+// interrupts are off: these drivers poll.
+func (d *PCIDevice) enable() {
+	if pm := d.capability(pciCapPower); pm != 0 {
+		if state := d.read(pm + 4); state&3 != 0 {
+			d.write(pm+4, state&^3)
+			udelay(10000)
+		}
+	}
+	if pcie := d.capability(pciCapExpress); pcie != 0 {
+		// Link Control: ASPM (1:0) and clock power management (8).
+		// The upper half is Link Status, whose set bits would be
+		// cleared by writing them back.
+		control := d.read(pcie+0x10) & 0xFFFF
+		d.write(pcie+0x10, control&^0x103)
+	}
+	cmd := d.read(pciOffCommand) & 0xFFFF
+	cmd |= uint32(pciCmdMemSpace | pciCmdBusMaster | pciCmdIntxOff)
+	d.write(pciOffCommand, cmd)
 }
 
 // pciRecordE1000 captures the device coordinates, enables Memory Space

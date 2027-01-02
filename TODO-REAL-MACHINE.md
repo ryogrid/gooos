@@ -24,23 +24,23 @@ only the real machine can verify it.
 - [x] 2.6 TSC calibration, tick source with local APIC fallback, PIC masks (`src/timing.go`)
 - [x] 2.7 ACPI through RSDP/XSDT at any address (`src/acpi.go`)
 - [x] 2.8 AP trampoline: caches, page attribute table, `nosmp`
-- [ ] 2.9 PCI: full scan, 64-bit BARs, capabilities
+- [x] 2.9 PCI: full scan, 64-bit BARs, capabilities
 - [x] 2.10 Reporter for unexpected exceptions in the kernel
 - [ ] 2.11 `sys_klog`, `dmesg` built-in, hardware summary at the prompt
 
 ## 3. Screen
 
-- [ ] 3.1 Cell layer for all console writers (`src/screen.go`)
-- [ ] 3.2 Font and framebuffer drawing (`src/fbcon.go`, `src/font8x16.go`)
-- [ ] 3.3 Cursor for the editor
+- [x] 3.1 Cell layer for all console writers (`src/screen.go`)
+- [x] 3.2 Font and framebuffer drawing (`src/fbcon.go`, `src/font8x16.go`)
+- [x] 3.3 Cursor for the editor
 
 ## 4. USB keyboard
 
-- [ ] 4.1 xHCI controller setup, rings, commands (`src/xhci.go`)
-- [ ] 4.2 Control transfers and enumeration (`src/usb.go`)
-- [ ] 4.3 HID boot keyboard, key repeat (`src/usb_kbd.go`)
-- [ ] 4.4 Hubs
-- [ ] 4.5 Hot plug, error recovery
+- [x] 4.1 xHCI controller setup, rings, commands (`src/xhci.go`)
+- [x] 4.2 Control transfers and enumeration (`src/usb.go`)
+- [x] 4.3 HID boot keyboard, key repeat (`src/usb_kbd.go`)
+- [x] 4.4 Hubs
+- [x] 4.5 Hot plug, error recovery
 
 ## 5. Ethernet
 

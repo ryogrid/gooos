@@ -414,6 +414,7 @@ func main() {
 		// kthread spawned later from main() (after kschedInit
 		// + fsTask pin).
 	}
+	usbInit()
 
 	// IOAPIC initialization disabled: QEMU's IOAPIC IRQ0
 	// redirection does not deliver PIT timer interrupts correctly
@@ -468,6 +469,9 @@ func main() {
 		// §14 U4: BSP-pinned (covered by kschedSpawnAt clamp,
 		// but the explicit form documents intent).
 		kschedSpawnAt("netDiagLoop", netDiagLoop, 0)
+	}
+	if xhciCount > 0 {
+		kschedSpawnAt("usbTask", usbTask, 0)
 	}
 	runtime.Gosched()
 
