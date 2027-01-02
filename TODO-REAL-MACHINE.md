@@ -53,13 +53,13 @@ only the real machine can verify it.
 ## 6. USB stick and documentation
 
 - [x] 6.1 `scripts/make_usb.sh`: image, copy to a FAT32 stick, guarded write to a disk
-- [ ] 6.2 `docs/real_machine_usb_boot.md`: making the stick, firmware settings, first boot, reporting problems
-- [ ] 6.3 Link from `README.md`, update its feature table and limitations
+- [x] 6.2 `docs/real_machine_usb_boot.md`: making the stick, firmware settings, first boot, reporting problems
+- [x] 6.3 Link from `README.md`, update its feature table and limitations
 
 ## 7. Verification
 
 - [ ] 7.1 Existing test scripts, before and after
-- [ ] 7.2 `scripts/test_uefi_boot.sh` under OVMF
+- [x] 7.2 `scripts/test_uefi_boot.sh` under OVMF
 - [ ] 7.3 RTL8125 driver against the device model
 
 ## 8. Only on the G10
