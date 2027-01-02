@@ -156,12 +156,12 @@ func arpLearn(ip uint32, mac [6]byte) {
 
 // arpSendRequest broadcasts a "who-has targetIP tell ourIP" query.
 func arpSendRequest(targetIP uint32) {
-	if !e1000Found {
+	if activeNIC == nil {
 		return
 	}
-	payload := arpBuild(arpOpRequest, e1000MAC, ourIP, [6]byte{}, targetIP)
-	frame := ethernetBuild(broadcastMACAddr(), e1000MAC, etherTypeARP, payload)
-	if e1000Transmit(frame) {
+	payload := arpBuild(arpOpRequest, nicMAC(), ourIP, [6]byte{}, targetIP)
+	frame := ethernetBuild(broadcastMACAddr(), nicMAC(), etherTypeARP, payload)
+	if nicTransmit(frame) {
 		statsInc(&netStats.ArpRequestsSent)
 	}
 }
@@ -169,12 +169,12 @@ func arpSendRequest(targetIP uint32) {
 // arpSendReply unicasts an ARP reply to `dstMAC`, announcing our MAC
 // for our IP.
 func arpSendReply(dstMAC [6]byte, dstIP uint32) {
-	if !e1000Found {
+	if activeNIC == nil {
 		return
 	}
-	payload := arpBuild(arpOpReply, e1000MAC, ourIP, dstMAC, dstIP)
-	frame := ethernetBuild(dstMAC, e1000MAC, etherTypeARP, payload)
-	if e1000Transmit(frame) {
+	payload := arpBuild(arpOpReply, nicMAC(), ourIP, dstMAC, dstIP)
+	frame := ethernetBuild(dstMAC, nicMAC(), etherTypeARP, payload)
+	if nicTransmit(frame) {
 		statsInc(&netStats.ArpRepliesSent)
 	}
 }
@@ -183,12 +183,12 @@ func arpSendReply(dstMAC [6]byte, dstIP uint32) {
 // broadcasting an ARP reply that maps our IP to our MAC. Used at boot
 // so neighbours learn our identity without waiting for a request.
 func arpSendGratuitous() {
-	if !e1000Found || ourIP == 0 {
+	if activeNIC == nil || ourIP == 0 {
 		return
 	}
-	payload := arpBuild(arpOpReply, e1000MAC, ourIP, broadcastMACAddr(), ourIP)
-	frame := ethernetBuild(broadcastMACAddr(), e1000MAC, etherTypeARP, payload)
-	if e1000Transmit(frame) {
+	payload := arpBuild(arpOpReply, nicMAC(), ourIP, broadcastMACAddr(), ourIP)
+	frame := ethernetBuild(broadcastMACAddr(), nicMAC(), etherTypeARP, payload)
+	if nicTransmit(frame) {
 		statsInc(&netStats.ArpRepliesSent)
 	}
 	serialPrintln("ARP: sent gratuitous announcement for " + ipToString(ourIP))

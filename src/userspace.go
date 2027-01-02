@@ -90,6 +90,7 @@ const (
 	sysSigreturn = 36 // 2.2: restore user context after SIGALRM handler
 	sysListprocs = 37 // 2.5: enumerate process table (backs ps)
 	sysShellReady = 38 // deterministic startup gate for preempt fanout
+	sysKlog       = 39 // read the kernel log (backs dmesg)
 )
 
 // jumpToRing3 transitions the CPU to Ring 3 user mode via iretq.
@@ -180,6 +181,8 @@ func syscallDispatch(frame *SyscallFrame) {
 		sysSigreturnHandler(frame)
 	case sysShellReady:
 		sysShellReadyHandler(frame)
+	case sysKlog:
+		sysKlogHandler(frame)
 	default:
 		frame.RAX = 0xFFFFFFFFFFFFFFFF // -1 for invalid syscall
 	}
@@ -582,18 +585,17 @@ func sysVgaWriteAtHandler(frame *SyscallFrame) {
 	if attr == 0 {
 		attr = 0x0F // default: white on black
 	}
-	vga := (*[vgaCells]uint16)(unsafe.Pointer(uintptr(0xB8000)))
-	offset := row*vgaWidth + col
-	vga[offset] = uint16(ch) | (attr << 8)
+	flags := vgaLock.Acquire()
+	screenSet(row*vgaWidth+col, uint16(ch)|(attr<<8))
+	vgaLock.Release(flags)
 	frame.RAX = 0
 }
 
 // --- Syscall 20: sys_vga_set_cursor ---
 // RDI = row, RSI = col
 //
-// Moves the hardware blinking cursor by programming the VGA CRT
-// controller (ports 0x3D4/0x3D5). Also updates the kernel's
-// software cursor position (vgaCursorRow/Col).
+// Shows the cursor at (row, col), see screenCursor. Also updates the
+// kernel's software cursor position (vgaCursorRow/Col).
 
 func sysVgaSetCursorHandler(frame *SyscallFrame) {
 	row := int(frame.RDI)
@@ -605,23 +607,7 @@ func sysVgaSetCursorHandler(frame *SyscallFrame) {
 	flags := vgaLock.Acquire()
 	vgaCursorRow = row
 	vgaCursorCol = col
-
-	// Enable the hardware cursor with a standard underline shape
-	// (scanlines 14-15). Register 0x0A bit 5 = cursor-disable; clear
-	// it and set the start scanline. Register 0x0B sets the end
-	// scanline. Needed because QEMU may boot with the cursor disabled
-	// or with start > end (which also hides it).
-	outb(0x3D4, 0x0A)
-	outb(0x3D5, 14) // cursor start scanline (bit 5 = 0 enables)
-	outb(0x3D4, 0x0B)
-	outb(0x3D5, 15) // cursor end scanline
-
-	// Program the cursor position (high byte = 0x0E, low = 0x0F).
-	pos := uint16(row*vgaWidth + col)
-	outb(0x3D4, 0x0F)
-	outb(0x3D5, uint8(pos&0xFF))
-	outb(0x3D4, 0x0E)
-	outb(0x3D5, uint8((pos>>8)&0xFF))
+	screenCursor(row*vgaWidth + col)
 	vgaLock.Release(flags)
 	frame.RAX = 0
 }
@@ -911,4 +897,30 @@ func setupUserspace() {
 	for {
 		hlt()
 	}
+}
+
+// --- Syscall 39: sys_klog ---
+// RDI = offset, RSI = buf, RDX = len
+//
+// Copies kernel log bytes from offset on and returns how many, 0 at the
+// end. See src/klog.go.
+
+func sysKlogHandler(frame *SyscallFrame) {
+	offset, buf, n := frame.RDI, frame.RSI, frame.RDX
+	if !userBufInRange(buf, n) {
+		frame.RAX = sysFail(fdErrBad)
+		return
+	}
+	total := uintptr(klogLen())
+	if offset >= total {
+		frame.RAX = 0
+		return
+	}
+	if n > total-offset {
+		n = total - offset
+	}
+	for i := uintptr(0); i < n; i++ {
+		*(*byte)(unsafe.Pointer(buf + i)) = klogAt(uint32(offset + i))
+	}
+	frame.RAX = n
 }

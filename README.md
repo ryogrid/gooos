@@ -10,17 +10,17 @@ The kernel is built with TinyGo's `scheduler=none` and `gc=conservative`. In pla
 
 | Area | What is there |
 |---|---|
-| Boot | Multiboot 1 via GRUB, 32→64-bit transition, SMP bring-up with INIT-SIPI-SIPI (up to 17 CPUs) |
+| Boot | GRUB with Multiboot 1 on a BIOS or Multiboot 2 on UEFI, 32→64-bit transition, SMP bring-up with INIT-SIPI-SIPI (up to 17 CPUs) |
 | Memory | 4-level paging with one PML4 per process, page allocator with a free stack, 4 MiB kernel heap under TinyGo's conservative GC |
-| Interrupts and timers | 256-entry IDT, PIC pass-through to CPU 0, 100 Hz PIT and LAPIC timers, IPIs for wake-up (`0xFC`) and preemption (`0xFB`) |
+| Interrupts and timers | 256-entry IDT, PIC pass-through to CPU 0, 100 Hz PIT and LAPIC timers (the LAPIC takes over if PIT interrupts do not arrive), IPIs for wake-up (`0xFC`) and preemption (`0xFB`) |
 | Kernel threads | `KernelThread` with per-CPU FIFO queues, park/wake through `KEvent`, timed park, and bounded request queues. Kernel services run on CPU 0 only |
 | SMP userspace | Programs started from the shell are spread over the other CPUs, which steal work from each other when idle. Preempted every 10 ms. The shell stays on CPU 0 |
-| Processes and syscalls | ELF64 loader, Ring 3 via `iretq`, 39 system calls through `int 0x80`, 16 file descriptors per process, `exec` / `spawn` / `wait` / `waitpid` |
+| Processes and syscalls | ELF64 loader, Ring 3 via `iretq`, 40 system calls through `int 0x80`, 16 file descriptors per process, `exec` / `spawn` / `wait` / `waitpid` |
 | Filesystem | In-memory and flat: 32 files of up to 256 KiB each. Contents are lost at power-off |
-| Console | Serial (COM1) and VGA text output, PS/2 keyboard with modifier and arrow keys, cell and cursor control for full-screen programs |
+| Console | Serial (COM1) and VGA text output, or an 80x25 console drawn into the UEFI framebuffer. PS/2 and USB keyboards (xHCI, hubs, hot plug) with modifier and arrow keys, cell and cursor control for full-screen programs |
 | Shell | `<` / `>` / `>>` redirection, pipelines, `&` background jobs, and more than 20 external programs, including a vi-like editor (`edit`), a Tiny C interpreter (`tinyc`), and `ps` |
 | User runtime | Go programs with goroutines, channels, `select`, `time.Sleep`, and a conservative GC (1 MiB heap per process), on a small SDK in `user/gooos/` |
-| Networking | Intel e1000 driver, ARP, IPv4, ICMP echo, UDP, and TCP with retransmission, flow control, and congestion control. Socket API for user programs, DHCP client, and a small HTTP downloader (`wget`) |
+| Networking | Intel e1000 and Realtek RTL8125 drivers, ARP, IPv4, ICMP echo, UDP, and TCP with retransmission, flow control, and congestion control. Socket API for user programs, DHCP client, and a small HTTP downloader (`wget`) |
 | Build-time checks | `make lint` rejects allocation and channel use in interrupt handlers. `make verify-globals` checks that the GC can see the scheduler's globals |
 
 ## Running the demos
@@ -249,6 +249,16 @@ $ hello
 Hello, World from gooos userspace!
 ```
 
+## Run on a real machine
+
+gooos can boot from a USB stick on a UEFI PC and run entirely in memory. The target is the GMKtec G10 mini PC, and so far this has been tested in QEMU only.
+
+```bash
+make usb-image      # tmp/gooos-usb.img
+```
+
+**[docs/real_machine_usb_boot.md](docs/real_machine_usb_boot.md)** explains how to make the stick (also without erasing it, and from WSL2), what to expect on the first boot, and what to do if something does not work.
+
 ## Tests
 
 The harnesses are `scripts/test_*.sh`. Most of them boot the kernel in headless QEMU and check the serial log, and some flip a flag in `src/preempt_config.go` and rebuild the kernel first. For example:
@@ -258,6 +268,8 @@ bash scripts/test_spinlock_contention.sh   # host only, no TinyGo or QEMU
 bash scripts/test_kthread_handoff.sh       # moving threads between CPUs, 10 boots
 bash scripts/test_pipe_shell.sh            # pipelines that have to wait, on 1 and 4 CPUs
 make test-net                              # networking smoke test
+bash scripts/test_uefi_boot.sh             # USB image under UEFI, needs the ovmf package
+bash scripts/test_memmap.sh                # memory map handling, runs on the host
 ```
 
 ## Known limitations
@@ -266,6 +278,7 @@ make test-net                              # networking smoke test
 - **Goroutines in one user program can starve each other.** A blocking system call stops the whole process. Preemption between goroutines through `SIGALRM` (`gooos.Sigaction`) works only for programs on CPU 0, so not for programs that the shell starts on multiple CPUs.
 - **Sleep granularity is 10 ms.** `time.Sleep` rounds up to the next 100 Hz tick.
 - **Shell job control is minimal.** There is no `jobs` / `fg` / `bg`, Ctrl-C, or stderr redirection.
+- **US keyboard layout only.**
 - **No DNS resolver.** `wget` takes only `http://` URLs with an IPv4 address.
 
 ## Documentation
@@ -273,6 +286,7 @@ make test-net                              # networking smoke test
 - **[design_intro_doc/](design_intro_doc/README.md)**: start here. Eleven chapters that link each textbook OS concept to the file and function in gooos that implements it
 - **[deepwiki/](deepwiki/README.md)**: generated wiki of the code base
 - **[docs/networking_demos.md](docs/networking_demos.md)**, **[docs/user_programs.md](docs/user_programs.md)**: demo walkthroughs
+- **[docs/real_machine_usb_boot.md](docs/real_machine_usb_boot.md)**: booting from a USB stick on a real machine. Design in [impldoc/real_machine/](impldoc/real_machine/00_overview.md), state of the work in [TODO-REAL-MACHINE.md](TODO-REAL-MACHINE.md)
 - **[docs/docker_dev_environment.md](docs/docker_dev_environment.md)**: Docker-based build environment
 - **[impldoc/](impldoc/)**: per-feature design docs. Some describe earlier designs; for the current kernel, see [`no_goroutine_kernel_design/`](impldoc/no_goroutine_kernel_design/00_index.md)
 
@@ -284,3 +298,4 @@ make test-net                              # networking smoke test
 
 - OSDev Wiki articles on **Multiboot**, **Setting Up Long Mode**, **IDT**, **PIC**, **PIT**, **PS/2 Keyboard**, **Paging**, **TSS**, and **SMP** are the canonical references for the hardware interfaces this project implements.
 - **TinyGo** for making it plausible to write OS code in Go with minimal runtime dependencies.
+- **OpenBSD's `rge` driver** by Kevin Lo (ISC licence) is the source of the RTL8125 driver, and **Spleen** by Frederic Cambus (BSD 2-Clause) is the console font.

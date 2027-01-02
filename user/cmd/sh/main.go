@@ -225,7 +225,7 @@ func executeConcurrentPipe(stages []cmdLine, background bool) {
 // in-process rather than exec'd).
 func isBuiltin(cmd string) bool {
 	switch cmd {
-	case "help", "echo", "clear", "exit":
+	case "help", "echo", "clear", "dmesg", "exit":
 		return true
 	}
 	return false
@@ -337,6 +337,8 @@ func runCommand(argv []string) {
 		cmdEcho(args)
 	case "clear":
 		gooos.VgaClear()
+	case "dmesg":
+		cmdDmesg()
 	case "exit":
 		gooos.Println("Halting system.")
 		gooos.Exit(0)
@@ -349,11 +351,52 @@ func runCommand(argv []string) {
 	}
 }
 
+// dmesgPageLines leaves room for the "more" line on a 25-line screen.
+const dmesgPageLines = 23
+
+// cmdDmesg prints the kernel log. After each page it waits for a key;
+// q stops.
+func cmdDmesg() {
+	var buf [512]byte
+	line := make([]byte, 0, 160)
+	rows := 0
+	for off := 0; ; {
+		n := gooos.Klog(off, buf[:])
+		if n == 0 {
+			break
+		}
+		off += n
+		for _, c := range buf[:n] {
+			if c != '\n' {
+				line = append(line, c)
+				continue
+			}
+			need := len(line)/80 + 1
+			if rows+need > dmesgPageLines {
+				gooos.Print("-- more: any key, q to quit --")
+				_, ascii, _, _ := gooos.ReadKey()
+				gooos.Println("")
+				if ascii == 'q' {
+					return
+				}
+				rows = 0
+			}
+			gooos.Println(string(line))
+			rows += need
+			line = line[:0]
+		}
+	}
+	if len(line) > 0 {
+		gooos.Println(string(line))
+	}
+}
+
 func cmdHelp() {
 	gooos.Println("Built-in commands:")
 	gooos.Println("  help       Show this help message")
 	gooos.Println("  echo       Print arguments")
 	gooos.Println("  clear      Clear the screen")
+	gooos.Println("  dmesg      Show the kernel log, page by page")
 	gooos.Println("  exit       Halt the system")
 	gooos.Println("")
 	gooos.Println("External commands:")

@@ -28,10 +28,15 @@ var preemptProbeWarmupTicks uint32
 var preemptStartupWarmupTicks uint32
 
 // lapicTimerCalibrate measures the LAPIC timer decrement rate
-// using the PIT (already running at 100 Hz) as a reference.
-// Must be called on the BSP after pitInit() and smpInit()
+// using the PIT tick (already running at 100 Hz) as a reference, or the
+// time stamp counter when there is no PIT tick. Does nothing if the
+// timer already runs as the tick source.
+// Must be called on the BSP after pitInit() and lapicEarlyInit()
 // (LAPIC MMIO must be mapped, interrupts must be enabled).
 func lapicTimerCalibrate() {
+	if lapicCalibratedInitCnt != 0 {
+		return
+	}
 	// Divide configuration: value 0x03 = divide by 16.
 	lapicWrite(lapicRegTimerDivCfg, 0x03)
 
@@ -42,11 +47,15 @@ func lapicTimerCalibrate() {
 	// Start the LAPIC timer at max count.
 	lapicWrite(lapicRegTimerInitCnt, 0xFFFFFFFF)
 
-	// Wait for exactly one PIT tick (~10 ms).
-	// Use hlt() between iterations so PIT IRQ can fire.
-	t0 := pitTicks
-	for pitTicks == t0 {
-		hlt()
+	if !tickFromLAPIC {
+		// Wait for exactly one PIT tick (~10 ms).
+		// Use hlt() between iterations so PIT IRQ can fire.
+		t0 := pitTicks
+		for pitTicks == t0 {
+			hlt()
+		}
+	} else {
+		udelay(10000)
 	}
 
 	// Read how far the LAPIC timer counted down.
@@ -87,6 +96,9 @@ func lapicTimerInit() {
 //go:nosplit
 func handleLAPICTimer(vector uint64) {
 	idx := cpuID()
+	if tickFromLAPIC && idx == 0 {
+		timerTick()
+	}
 	perCPUBlocks[idx].WantReschedule = 1
 	if preemptEnabled && !runSMPProbeShellTest && idx == 0 && preemptPhaseIsOperational() {
 		// Keep startup deterministic: defer preempt fanout briefly after

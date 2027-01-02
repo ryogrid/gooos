@@ -199,7 +199,8 @@ func pollKeyboardFallback() bool {
 	if kbdIRQSeen != 0 {
 		return false
 	}
-	if inb(kbdStatusPort)&0x01 == 0 {
+	// All ones: no 8042 controller answers there.
+	if status := inb(kbdStatusPort); status&0x01 == 0 || status == 0xFF {
 		return false
 	}
 	if kbdPollSeen == 0 {

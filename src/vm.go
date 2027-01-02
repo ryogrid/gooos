@@ -61,7 +61,8 @@ func restoreFlags(flags uintptr)
 //go:linkname invlpg invlpg
 func invlpg(addr uintptr)
 
-// nextFreePage is the bump allocator's next available physical address.
+// nextFreePage is the bump allocator's next available physical address,
+// inside memRegions[memRegionCur].
 var nextFreePage uintptr
 
 // freeStackCap bounds the external free stack. 4096 entries × 8 bytes =
@@ -79,10 +80,39 @@ var (
 
 // vmInit initializes the page frame allocator.
 // Must be called before mapPage or allocPage.
+//
+// The usable regions come from the boot loader's memory map, see
+// src/memmap.go. Without a map there is one region up to 1 GiB.
 func vmInit() {
-	end := allocStartAddr()
-	// Align up to the next 4 KiB boundary.
-	nextFreePage = (end + pageSize - 1) &^ (pageSize - 1)
+	memMapInit((allocStartAddr() + pageSize - 1) &^ (pageSize - 1))
+	nextFreePage = memRegions[0].start
+}
+
+// bumpAlloc takes size bytes of physically contiguous, unused memory,
+// moving to the next region when the current one is too small. The rest
+// of a skipped region is lost. Called with pageAllocLock held.
+func bumpAlloc(size uintptr) uintptr {
+	for nextFreePage+size > memRegions[memRegionCur].end {
+		memRegionCur++
+		if memRegionCur >= memRegionsLen {
+			outOfMemory()
+		}
+		nextFreePage = memRegions[memRegionCur].start
+	}
+	page := nextFreePage
+	nextFreePage += size
+	return page
+}
+
+// outOfMemory reports that no physical memory is left and stops.
+//
+//go:nosplit
+func outOfMemory() {
+	off := appendStr(panicHexBuf[:], 0, "OUT OF MEMORY: no usable page below 1 GiB")
+	fatalMessage(bytesToString(panicHexBuf[:off]))
+	for {
+		hlt()
+	}
 }
 
 // pageAllocLock protects the page allocator (free stack + bump
@@ -99,8 +129,7 @@ func allocPage() uintptr {
 		freeStackLen--
 		page = freeStack[freeStackLen]
 	} else {
-		page = nextFreePage
-		nextFreePage += pageSize
+		page = bumpAlloc(pageSize)
 	}
 
 	pageAllocLock.Release(flags)
@@ -117,8 +146,7 @@ func allocPage() uintptr {
 // multi-page structures accessed as a single flat region via the identity map.
 func allocPagesContig(n int) uintptr {
 	flags := pageAllocLock.Acquire()
-	base := nextFreePage
-	nextFreePage += uintptr(n) * pageSize
+	base := bumpAlloc(uintptr(n) * pageSize)
 	pageAllocLock.Release(flags)
 
 	total := uintptr(n) * pageSize

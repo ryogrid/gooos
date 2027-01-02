@@ -36,27 +36,27 @@ var smpShellProbeLaunched uint32
 //
 //go:nosplit
 func vgaWriteLine(row int, s string) {
-	vga := (*[vgaCells]uint16)(unsafe.Pointer(vgaAddr))
+	if bootLogOnScreen {
+		return
+	}
 	offset := row * vgaWidth
 	for i := 0; i < len(s) && offset+i < vgaCells; i++ {
-		vga[offset+i] = uint16(s[i]) | colorAttr
+		screenSet(offset+i, uint16(s[i])|colorAttr)
 	}
 }
 
 // vgaClear fills the entire VGA text buffer with spaces.
 func vgaClear() {
-	vga := (*[vgaCells]uint16)(unsafe.Pointer(vgaAddr))
 	for i := 0; i < vgaCells; i++ {
-		vga[i] = uint16(' ') | colorAttr
+		screenSet(i, ' '|colorAttr)
 	}
 }
 
 // vgaClearLine clears a VGA row from the given column to end of line.
 func vgaClearLine(row int, fromCol int) {
-	vga := (*[vgaCells]uint16)(unsafe.Pointer(vgaAddr))
 	offset := row*vgaWidth + fromCol
 	for i := offset; i < (row+1)*vgaWidth && i < vgaCells; i++ {
-		vga[i] = uint16(' ') | colorAttr
+		screenSet(i, ' '|colorAttr)
 	}
 }
 
@@ -106,7 +106,7 @@ func handleDivisionError(vector uint64) {
 // not have a specific handler registered. Sends EOI so the PIC is not
 // left stuck.
 func handleDefaultIRQ(vector uint64) {
-	if ioapicActive {
+	if ioapicActive || lapicInService(vector) {
 		lapicSendEOI()
 	} else {
 		irq := uint8(vector - 32)
@@ -120,6 +120,14 @@ func handleDefaultIRQ(vector uint64) {
 func hlt()
 
 func main() {
+	// What the boot loader passed, physical memory, and the device
+	// window come first: on a UEFI machine nothing can be shown before
+	// the framebuffer is mapped.
+	bootInfoParse()
+	vmInit()
+	captureBootPML4()
+	mmioInit()
+	screenInit()
 	vgaClear()
 
 	// Initialize serial output on COM1.
@@ -140,6 +148,16 @@ func main() {
 	vgaWriteLine(2, "ISR: 256 stubs installed")
 	serialPrintln("ISR: 256 stubs installed")
 
+	// Memory, ACPI tables, and time without interrupts.
+	bootInfoLog()
+	memMapLog()
+	acpiInit()
+	hpetDisableLegacy()
+	if bootIsMB2 {
+		ioapicQuiet()
+	}
+	tscCalibrate()
+
 	// Remap 8259A PIC: IRQ 0-7 -> vectors 32-39, IRQ 8-15 -> vectors 40-47.
 	picRemap()
 
@@ -156,6 +174,8 @@ func main() {
 	// Initialize PIT channel 0 at ~100 Hz and register the timer IRQ handler.
 	pitInit()
 	registerHandler(32, handleTimer)
+	registerHandler(lapicTimerVector, handleLAPICTimer)
+	lapicEarlyInit()
 	vgaWriteLine(3, "PIT: 100 Hz timer started")
 	serialPrintln("PIT: 100 Hz timer started")
 
@@ -169,6 +189,9 @@ func main() {
 	sti()
 	vgaWriteLine(5, "Interrupts: enabled")
 	serialPrintln("Interrupts: enabled")
+
+	// Everything below waits with hlt and needs a tick that arrives.
+	tickStart()
 
 	// Start the afterTicks timer-wheel dispatcher. Must be after
 	// pitInit (dispatcher reads pitTicks) and before any caller of
@@ -205,18 +228,12 @@ func main() {
 	vgaWriteLine(8, "Post-GC alloc OK - GC works!")
 	serialPrintln("Post-GC alloc OK - GC works!")
 
-	// Virtual memory demo: map a 4 KiB page, write, read back, unmap.
-	vmInit()
-
 	// Allocate the Ring-3 kernel-stack pool (item 9). Each Ring-3
 	// process gets one slot via ring3Wrapper; the slot returns to
 	// the pool on processExit. Bounds the per-exec heap leak.
 	ring3StackPoolInit()
 
-	// Capture the boot PML4 phys addr. processExit (per-process
-	// PML4 path) writes CR3 back to this before freeing a child's
-	// PML4. See impldoc/shell_io_multiprocess.md §3.
-	captureBootPML4()
+	// Virtual memory demo: map a 4 KiB page, write, read back, unmap.
 	testVaddr := uintptr(0x40000000) // 1 GiB — outside the boot-time identity map
 	testPaddr := allocPage()         // allocate a physical page from free memory
 	mapPage(testVaddr, testPaddr, pagePresent|pageWrite)
@@ -382,7 +399,6 @@ func main() {
 
 	// Calibrate the LAPIC timer using PIT as reference, then start
 	// the BSP's LAPIC timer at 100 Hz and register the handler.
-	registerHandler(lapicTimerVector, handleLAPICTimer)
 	lapicTimerCalibrate()
 	lapicTimerInit()
 	serialPrintln("LAPIC timer: BSP initialized at 100 Hz")
@@ -393,9 +409,11 @@ func main() {
 		e1000Init() // leaves IMS masked — we unmask after the handler.
 		e1000Vector := int(32 + e1000PCI.IRQLine)
 		registerHandler(e1000Vector, handleE1000IRQ)
+		picUnmaskIRQ(e1000PCI.IRQLine)
 		serialPrintln("e1000: IRQ handler registered at vector " + utoa(uint64(e1000Vector)))
 		e1000EnableInterrupts() // safe now that the handler is live.
 		serialPrintln("e1000: NIC initialized")
+		e1000UseNIC()
 		netInit()
 		testNetBuf()
 		testICMPEchoReply()
@@ -403,6 +421,11 @@ func main() {
 		// kthread spawned later from main() (after kschedInit
 		// + fsTask pin).
 	}
+	if !e1000Found && !optNoNet {
+		rtl8125Init()
+		netInit()
+	}
+	usbInit()
 
 	// IOAPIC initialization disabled: QEMU's IOAPIC IRQ0
 	// redirection does not deliver PIT timer interrupts correctly
@@ -452,11 +475,14 @@ func main() {
 	// keyboard-correctness isolation. Net services run on BSP
 	// alongside the boot shell and the timer dispatcher.
 	netSpawnServices()
-	if e1000Found {
+	if activeNIC != nil {
 		// M4.2.g: periodic netDiag, was inline `go func()`.
 		// §14 U4: BSP-pinned (covered by kschedSpawnAt clamp,
 		// but the explicit form documents intent).
 		kschedSpawnAt("netDiagLoop", netDiagLoop, 0)
+	}
+	if xhciCount > 0 {
+		kschedSpawnAt("usbTask", usbTask, 0)
 	}
 	runtime.Gosched()
 
@@ -646,6 +672,10 @@ func bootActivatePostShellReady() {
 	}
 
 	bspBootDone = 1
+
+	if bootIsMB2 {
+		hardwareSummary()
+	}
 
 	if runSMPBasicProbe {
 		// M4.2.g: was `go smpBasicProbe()`. Pin to AP 1 (not BSP)

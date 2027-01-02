@@ -7,8 +7,6 @@
 
 package main
 
-import "unsafe"
-
 // vgaLock protects the cursor and the scrolling screen for SMP safety:
 // user programs print from every CPU at once. Lock ordering rank 4.
 var vgaLock Spinlock
@@ -44,9 +42,7 @@ func vgaConsolePutCharLocked(c byte) {
 	case '\b':
 		if vgaCursorCol > 0 {
 			vgaCursorCol--
-			vga := (*[vgaCells]uint16)(unsafe.Pointer(vgaAddr))
-			offset := vgaCursorRow*vgaWidth + vgaCursorCol
-			vga[offset] = uint16(' ') | colorAttr
+			screenSet(vgaCursorRow*vgaWidth+vgaCursorCol, ' '|colorAttr)
 		}
 	default:
 		if vgaCursorCol >= vgaWidth {
@@ -57,9 +53,7 @@ func vgaConsolePutCharLocked(c byte) {
 				vgaCursorRow = vgaHeight - 1
 			}
 		}
-		vga := (*[vgaCells]uint16)(unsafe.Pointer(vgaAddr))
-		offset := vgaCursorRow*vgaWidth + vgaCursorCol
-		vga[offset] = uint16(c) | colorAttr
+		screenSet(vgaCursorRow*vgaWidth+vgaCursorCol, uint16(c)|colorAttr)
 		vgaCursorCol++
 	}
 }
@@ -67,19 +61,14 @@ func vgaConsolePutCharLocked(c byte) {
 // vgaConsoleScroll shifts all VGA rows up by one. Row 0 is lost and
 // the last row (24) is cleared to spaces.
 func vgaConsoleScroll() {
-	vga := (*[vgaCells]uint16)(unsafe.Pointer(vgaAddr))
 	// Shift rows 1..24 up to 0..23.
-	for row := 0; row < vgaHeight-1; row++ {
-		dstOff := row * vgaWidth
-		srcOff := (row + 1) * vgaWidth
-		for col := 0; col < vgaWidth; col++ {
-			vga[dstOff+col] = vga[srcOff+col]
-		}
+	lastRow := (vgaHeight - 1) * vgaWidth
+	for i := 0; i < lastRow; i++ {
+		screenSet(i, screenGet(i+vgaWidth))
 	}
 	// Clear the last row.
-	lastRow := (vgaHeight - 1) * vgaWidth
-	for col := 0; col < vgaWidth; col++ {
-		vga[lastRow+col] = uint16(' ') | colorAttr
+	for i := lastRow; i < vgaCells; i++ {
+		screenSet(i, ' '|colorAttr)
 	}
 }
 
@@ -92,17 +81,16 @@ func vgaConsolePrint(s string) {
 }
 
 // vgaConsoleClear fills the entire VGA text buffer with spaces and
-// resets the cursor to the top-left corner. Also disables the VGA
-// hardware cursor — set-cursor is opt-in via sys_vga_set_cursor,
+// resets the cursor to the top-left corner. Also hides the
+// visible cursor — set-cursor is opt-in via sys_vga_set_cursor,
 // so TUI programs (like the editor) that enabled it leave the
 // screen clean for the shell on exit.
 func vgaConsoleClear() {
 	flags := vgaLock.Acquire()
+	bootLogOnScreen = false
 	vgaClear()
 	vgaCursorRow = 0
 	vgaCursorCol = 0
-	// Disable hardware cursor: set bit 5 of CRTC register 0x0A.
-	outb(0x3D4, 0x0A)
-	outb(0x3D5, 0x20)
+	screenCursor(-1)
 	vgaLock.Release(flags)
 }

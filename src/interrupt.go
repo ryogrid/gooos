@@ -40,5 +40,17 @@ func go_interrupt_handler(vector uint64, errorCode uint64, framePtr uintptr) {
 	}
 	if vector < 256 && handlers[vector] != nil {
 		handlers[vector](vector)
+		return
+	}
+	if vector < 32 && vector != 2 {
+		// An exception nobody handles. NMI (2) is ignored, and so are
+		// faults in user mode, as before.
+		frame := (*SyscallFrame)(unsafe.Pointer(framePtr))
+		if frame.CS&3 == 0 {
+			fatalException(vector, errorCode, frame.RIP)
+		}
+	} else if vector >= 32 && vector != 0xFF && lapicInService(vector) {
+		// Something the firmware set up and nobody here expects.
+		lapicSendEOI()
 	}
 }

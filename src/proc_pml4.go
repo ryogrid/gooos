@@ -67,7 +67,7 @@ func captureKernelPDP0() {
 // The per-process PDP[0] is set to the boot PDP[0] entry by
 // value (so vaddrs 0..1 GiB stay identity-mapped to the same
 // kernel PD). Per-process PDP[1..511] are empty for user
-// mappings; PML4[1..511] are empty too.
+// mappings; PML4[1] is the shared device window, PML4[2..511] are empty.
 //
 // Returns the physical address of the new PML4. allocPage
 // zeros each page on alloc.
@@ -88,12 +88,15 @@ func newProcPML4() uintptr {
 	if pdp3&uint64(pagePresent) != 0 {
 		*(*uint64)(unsafe.Pointer(pdp + 3*8)) = pdp3
 	}
+	// PML4[1]: device memory window, shared with the kernel (mmio.go).
+	*(*uint64)(unsafe.Pointer(pml4 + mmioPML4Slot*8)) =
+		*(*uint64)(unsafe.Pointer(bootPML4 + mmioPML4Slot*8))
 	return pml4
 }
 
-// freeProcPML4 walks PML4[1..511] of the per-process PML4 and
+// freeProcPML4 walks PML4[2..511] of the per-process PML4 and
 // frees every per-process PDP / PD / PT page underneath.
-// Does NOT touch PML4[0] (shared with the kernel).
+// Does NOT touch PML4[0] and PML4[1] (shared with the kernel).
 //
 // User physical pages themselves are freed by the caller via
 // processExit's existing UserPaddrs walk before this runs;
@@ -102,7 +105,7 @@ func freeProcPML4(pml4 uintptr) {
 	if pml4 == 0 {
 		return
 	}
-	for i := uintptr(1); i < 512; i++ {
+	for i := mmioPML4Slot + 1; i < 512; i++ {
 		entry := *(*uint64)(unsafe.Pointer(pml4 + i*8))
 		if entry&uint64(pagePresent) == 0 {
 			continue

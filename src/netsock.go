@@ -461,8 +461,9 @@ func sysNetConfigHandler(frame *SyscallFrame) {
 			frame.RAX = sysFail(fdErrBad)
 			return
 		}
+		mac := nicMAC()
 		for i := 0; i < 6; i++ {
-			*(*byte)(unsafe.Pointer(ptr + uintptr(i))) = e1000MAC[i]
+			*(*byte)(unsafe.Pointer(ptr + uintptr(i))) = mac[i]
 		}
 		frame.RAX = 0
 	case netConfigApply:

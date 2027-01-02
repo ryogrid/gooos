@@ -51,13 +51,7 @@ func pitInit() {
 //
 //go:nosplit
 func handleTimer(vector uint64) {
-	pitTicks++
-	if pollKeyboardFallback() {
-		// Keep polling fallback deterministic on SMP boots where IRQ1
-		// never arrives after shell handoff. The event is fed into the
-		// same ring buffer as the IRQ path, so the blocking stdin read
-		// path stays unchanged.
-	}
+	timerTick()
 	if ioapicActive {
 		lapicSendEOI()
 	} else {

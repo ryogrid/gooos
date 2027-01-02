@@ -115,8 +115,16 @@ memset:
     /* ---- outb: write byte to I/O port -------------------------------- */
     /* outb(port uint16, val uint8)                                      */
     /* SysV ABI: di = port, sil = val                                    */
+    /* The TinyGo runtime writes panic messages byte by byte with        */
+    /* outb(0x3F8, c). Nobody would see them on a machine without a       */
+    /* serial port, so that port goes to runtimePutChar in src/panic.go.  */
+    /* The serial driver itself uses outbCOM1.                            */
     .global outb
 outb:
+    cmpw    $0x3F8, %di
+    je      runtimePutChar
+    .global outbCOM1
+outbCOM1:
     movw    %di, %dx
     movb    %sil, %al
     outb    %al, %dx
@@ -499,6 +507,23 @@ readSyscallDepth:
     .global readPreemptDisable
 readPreemptDisable:
     movl    %gs:48, %eax
+    ret
+
+    /* ---- memFence: full memory barrier -------------------------------- */
+    .global memFence
+memFence:
+    mfence
+    ret
+
+    /* ---- rdtsc: read the time stamp counter --------------------------- */
+    /* rdtsc() uint64. lfence keeps it from running ahead of earlier      */
+    /* instructions.                                                       */
+    .global rdtsc
+rdtsc:
+    lfence
+    rdtsc
+    shlq    $32, %rdx
+    orq     %rdx, %rax
     ret
 
     /* ---- pause: x86 spin-wait hint ----------------------------------- */

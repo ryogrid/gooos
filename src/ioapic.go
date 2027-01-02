@@ -58,7 +58,7 @@ func ioapicMaskIRQ(irq uint8) {
 }
 
 // ioapicInit discovers and programs the IOAPIC. Must be called
-// after smpInit (LAPIC enabled) and after parseMADT has set
+// after smpInit (LAPIC enabled) and after acpiCountAPs has set
 // ioapicBase. Disables the legacy PIC once IOAPIC is active.
 func ioapicInit() {
 	if ioapicBase == 0 {
@@ -96,4 +96,49 @@ func ioapicInit() {
 
 	ioapicActive = true
 	serialPrintln("IOAPIC: PIC disabled, IOAPIC routing active")
+}
+
+// ioapicQuiet masks every IOAPIC input that the firmware left enabled,
+// except one that passes the 8259 through (delivery mode ExtINT). gooos
+// takes its interrupts from the 8259, and a level-triggered line without
+// a driver would interrupt forever.
+func ioapicQuiet() {
+	if acpiMADT == 0 {
+		return
+	}
+	length := uintptr(memRead32(acpiMADT + 4))
+	for off := uintptr(44); off+2 <= length; {
+		entry := acpiMADT + off
+		size := uintptr(memRead8(entry + 1))
+		if size < 2 || off+size > length {
+			return
+		}
+		if memRead8(entry) == 1 && size >= 12 {
+			ioapicQuietOne(mmioMap(uint64(memRead32(entry+4)), 0x20, mmioUncached))
+		}
+		off += size
+	}
+}
+
+func ioapicQuietOne(regs uintptr) {
+	if regs == 0 {
+		return
+	}
+	mmioWrite32(regs, 1) // version register: highest pin in bits 23-16
+	version := mmioRead32(regs + 0x10)
+	if version == 0xFFFFFFFF {
+		return
+	}
+	masked := uint64(0)
+	for pin := uint32(0); pin <= version>>16&0xFF; pin++ {
+		mmioWrite32(regs, 0x10+2*pin)
+		entry := mmioRead32(regs + 0x10)
+		if entry&(1<<16) == 0 && entry>>8&7 != 7 {
+			mmioWrite32(regs+0x10, entry|1<<16)
+			masked++
+		}
+	}
+	if masked != 0 {
+		serialPrintln("IOAPIC: masked " + utoa(masked) + " inputs left on by the firmware")
+	}
 }
