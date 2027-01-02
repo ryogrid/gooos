@@ -1,0 +1,83 @@
+# TODO: gooos on a real machine (GMKtec G10)
+
+Branch: `real-machine-g10`. Design: [`impldoc/real_machine/`](impldoc/real_machine/00_overview.md).
+
+This file is the single place for progress, changes to the design, and added
+tasks. A commit is pushed after every finished task, or after two or three small
+ones, whether or not the tree works at that point.
+
+Legend: `[x]` done, `[ ]` open. "QEMU" means verified in QEMU; "G10" means that
+only the real machine can verify it.
+
+## 1. Design
+
+- [x] 1.1 Design documents in `impldoc/real_machine/`
+- [x] 1.2 This task list
+
+## 2. Boot and platform
+
+- [ ] 2.1 Multiboot 2 header, copy of the boot information, defined CR0/CR4 (`boot.S`)
+- [ ] 2.2 Tag parser and kernel options (`src/bootinfo.go`), `grub.cfg` for UEFI
+- [ ] 2.3 Page allocator that follows the memory map (`src/memmap.go`, `src/vm.go`)
+- [ ] 2.4 MMIO window shared by all processes, write-combining (`src/mmio.go`)
+- [ ] 2.5 Kernel log in memory, UART detection (`src/klog.go`, `src/serial.go`)
+- [ ] 2.6 TSC calibration, tick source with local APIC fallback, PIC masks (`src/timing.go`)
+- [ ] 2.7 ACPI through RSDP/XSDT at any address (`src/acpi.go`)
+- [ ] 2.8 AP trampoline: caches, page attribute table, `nosmp`
+- [ ] 2.9 PCI: full scan, 64-bit BARs, capabilities
+- [ ] 2.10 Reporter for unexpected exceptions in the kernel
+- [ ] 2.11 `sys_klog`, `dmesg` built-in, hardware summary at the prompt
+
+## 3. Screen
+
+- [ ] 3.1 Cell layer for all console writers (`src/screen.go`)
+- [ ] 3.2 Font and framebuffer drawing (`src/fbcon.go`, `src/font8x16.go`)
+- [ ] 3.3 Cursor for the editor
+
+## 4. USB keyboard
+
+- [ ] 4.1 xHCI controller setup, rings, commands (`src/xhci.go`)
+- [ ] 4.2 Control transfers and enumeration (`src/usb.go`)
+- [ ] 4.3 HID boot keyboard, key repeat (`src/usb_kbd.go`)
+- [ ] 4.4 Hubs
+- [ ] 4.5 Hot plug, error recovery
+
+## 5. Ethernet
+
+- [ ] 5.1 NIC abstraction, e1000 moved behind it (`src/nic.go`)
+- [ ] 5.2 RTL8125 register access, identification, MAC address (`src/rtl8125.go`)
+- [ ] 5.3 RTL8125 reset, MAC and PHY bring-up
+- [ ] 5.4 RTL8125 transmit, receive, link watch, recovery
+- [ ] 5.5 QEMU device model for the driver test (`scripts/qemu_rtl8125/`)
+
+## 6. USB stick and documentation
+
+- [ ] 6.1 `scripts/make_usb.sh`: image, copy to a FAT32 stick, guarded write to a disk
+- [ ] 6.2 `docs/real_machine_usb_boot.md`: making the stick, firmware settings, first boot, reporting problems
+- [ ] 6.3 Link from `README.md`, update its feature table and limitations
+
+## 7. Verification
+
+- [ ] 7.1 Existing test scripts, before and after
+- [ ] 7.2 `scripts/test_uefi_boot.sh` under OVMF
+- [ ] 7.3 RTL8125 driver against the device model
+
+## 8. Only on the G10
+
+- [ ] 8.1 Boots from USB, console on HDMI
+- [ ] 8.2 All eight CPUs online, tick source
+- [ ] 8.3 USB keyboard on each port
+- [ ] 8.4 Ethernet: link, DHCP, ping, `wget`
+
+## Changes from the design
+
+None yet.
+
+## Added tasks
+
+None yet.
+
+## Notes
+
+- The G10's Ethernet chip has not been identified on the actual unit. The
+  driver prints its XID; see [04_rtl8125_ethernet.md](impldoc/real_machine/04_rtl8125_ethernet.md).
