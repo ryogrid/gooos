@@ -60,7 +60,7 @@ only the real machine can verify it.
 
 - [ ] 7.1 Existing test scripts, before and after
 - [x] 7.2 `scripts/test_uefi_boot.sh` under OVMF
-- [ ] 7.3 RTL8125 driver against the device model
+- [x] 7.3 RTL8125 driver against the device model
 
 ## 8. Only on the G10
 
@@ -82,10 +82,16 @@ only the real machine can verify it.
 - RTL8125: the PCI configuration registers above 0xFF are reached through the
   chip's own CSI registers, and the one write to 0x108 (an error status) is left
   out.
+- After a UEFI boot all IOAPIC entries and the local APIC's own interrupt sources
+  are masked first, and PCI bridges get memory access and bus mastering.
+- A panic message goes to the screen as well. It used to reach only the serial
+  port, which the G10 does not have.
 
 ## Added tasks
 
-- [ ] A.1 `scripts/qemu_rtl8125/build.sh` and a test script for the RTL8125 model
+- [x] A.1 `scripts/qemu_rtl8125/build.sh` and a test script for the RTL8125 model
+- [x] A.2 Show panics of the TinyGo runtime on the screen
+- [x] A.3 `scripts/test_memmap.sh`: host test of the memory map code
 
 ## Notes
 

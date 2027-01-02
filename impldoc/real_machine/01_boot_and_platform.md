@@ -163,7 +163,13 @@ Only IRQ0, IRQ1, the cascade, and the e1000's line are unmasked now.
   the first prompt: screen mode, CPUs, tick source, USB controllers and
   keyboard, NIC with XID, MAC and link. They are the lines to photograph if
   something is missing.
-- **Fatal exceptions**: on master an unexpected exception in kernel mode (for
-  example the `ud2` of a TinyGo panic) returns to the faulting instruction and
-  repeats forever. A reporter for vectors without a handler now prints vector,
-  error code and RIP on the screen and halts that CPU.
+- **Fatal exceptions**: on master an unexpected exception in kernel mode returns
+  to the faulting instruction and repeats forever. A reporter for vectors
+  without a handler now prints vector, error code and RIP on the screen and
+  halts that CPU.
+- **Panics**: the TinyGo runtime writes a panic message to the serial port only.
+  `outb` in `src/stubs.S` now sends those bytes to the log and the screen too.
+- **Interrupts left on by the firmware**: after a UEFI boot every IOAPIC entry
+  and the local APIC's own interrupt sources are masked first.
+- **PCI bridges**: memory access and bus mastering are switched on for bridges,
+  which some firmware leaves off for devices it did not use.

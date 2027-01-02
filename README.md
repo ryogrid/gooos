@@ -269,6 +269,7 @@ bash scripts/test_kthread_handoff.sh       # moving threads between CPUs, 10 boo
 bash scripts/test_pipe_shell.sh            # pipelines that have to wait, on 1 and 4 CPUs
 make test-net                              # networking smoke test
 bash scripts/test_uefi_boot.sh             # USB image under UEFI, needs the ovmf package
+bash scripts/test_memmap.sh                # memory map handling, runs on the host
 ```
 
 ## Known limitations

@@ -20,8 +20,12 @@
 - `scripts/test_uefi_boot.sh`: boots the USB image under OVMF, checks the tags,
   the console (by screenshot), typing through a USB keyboard directly and behind
   a hub, unplugging and replugging it, and the `tick=lapic` and `nosmp` options.
-- The RTL8125 device model for QEMU is kept in `scripts/qemu_rtl8125/`
-  with instructions for building it. It is not part of the normal test run.
+- `scripts/test_rtl8125.sh`: DHCP, a 10,000-byte download and 600 UDP echoes for
+  each variant of the chip, and recovery from a transmitter that stops. It needs
+  a QEMU with the device model in `scripts/qemu_rtl8125/`, which `build.sh` there
+  builds, so it is not part of the normal test run.
+- `scripts/test_memmap.sh`: host test of the memory map code with made-up maps,
+  among them overlapping and unaligned ranges. It needs Go only.
 
 ## 3. First boot on the G10
 
