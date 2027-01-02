@@ -78,6 +78,11 @@ func serialPutChar(c byte) {
 //go:nosplit
 func logPutChar(c byte) {
 	klogPutChar(c)
+	if bootLogOnScreen {
+		// Only CPU 0 runs kernel code at this stage, so vgaLock, which
+		// ranks above serialLock, is not needed.
+		vgaConsolePutCharLocked(c)
+	}
 	serialPutChar(c)
 }
 

@@ -15,9 +15,15 @@ import "unsafe"
 // screenCells is the shadow copy, used only with a framebuffer.
 var screenCells [vgaCells]uint16
 
+// bootLogOnScreen sends the kernel log to the console until the shell
+// clears it. After a Multiboot 2 boot the screen may be the only place
+// where a boot that stops can be seen. vgaWriteLine is off meanwhile.
+var bootLogOnScreen bool
+
 // screenInit selects the output device. Runs once, after mmioInit.
 func screenInit() {
 	fbInit()
+	bootLogOnScreen = bootIsMB2
 }
 
 // screenGet returns the cell at offset, 0 <= offset < vgaCells.

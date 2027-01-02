@@ -36,6 +36,9 @@ var smpShellProbeLaunched uint32
 //
 //go:nosplit
 func vgaWriteLine(row int, s string) {
+	if bootLogOnScreen {
+		return
+	}
 	offset := row * vgaWidth
 	for i := 0; i < len(s) && offset+i < vgaCells; i++ {
 		screenSet(offset+i, uint16(s[i])|colorAttr)

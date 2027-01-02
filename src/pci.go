@@ -110,6 +110,7 @@ func pciConfigWrite32(bus, device, function, offset uint8, val uint32) {
 //
 // Safe to call before SMP is active. No locking needed (single caller).
 func pciInit() {
+	serialPrintln("PCI: scanning")
 	for bus := 0; bus < 256; bus++ {
 		for dev := 0; dev < 32; dev++ {
 			for fn := 0; fn < 8; fn++ {

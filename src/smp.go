@@ -219,6 +219,8 @@ func smpInit() {
 		return
 	}
 
+	serialPrintln("SMP: starting the other CPUs")
+
 	// Copy trampoline blob to physical address 0x8000.
 	src := trampolineStartAddr()
 	size := trampolineEndAddr() - src

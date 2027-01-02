@@ -87,6 +87,7 @@ func vgaConsolePrint(s string) {
 // screen clean for the shell on exit.
 func vgaConsoleClear() {
 	flags := vgaLock.Acquire()
+	bootLogOnScreen = false
 	vgaClear()
 	vgaCursorRow = 0
 	vgaCursorCol = 0

@@ -17,16 +17,16 @@ only the real machine can verify it.
 ## 2. Boot and platform
 
 - [x] 2.1 Multiboot 2 header, copy of the boot information, defined CR0/CR4 (`boot.S`)
-- [ ] 2.2 Tag parser and kernel options (`src/bootinfo.go`), `grub.cfg` for UEFI
+- [x] 2.2 Tag parser and kernel options (`src/bootinfo.go`), `grub.cfg` for UEFI
 - [x] 2.3 Page allocator that follows the memory map (`src/memmap.go`, `src/vm.go`)
 - [x] 2.4 MMIO window shared by all processes, write-combining (`src/mmio.go`)
-- [ ] 2.5 Kernel log in memory, UART detection (`src/klog.go`, `src/serial.go`)
+- [x] 2.5 Kernel log in memory, UART detection (`src/klog.go`, `src/serial.go`)
 - [x] 2.6 TSC calibration, tick source with local APIC fallback, PIC masks (`src/timing.go`)
 - [x] 2.7 ACPI through RSDP/XSDT at any address (`src/acpi.go`)
 - [x] 2.8 AP trampoline: caches, page attribute table, `nosmp`
 - [x] 2.9 PCI: full scan, 64-bit BARs, capabilities
 - [x] 2.10 Reporter for unexpected exceptions in the kernel
-- [ ] 2.11 `sys_klog`, `dmesg` built-in, hardware summary at the prompt
+- [x] 2.11 `sys_klog`, `dmesg` built-in, hardware summary at the prompt
 
 ## 3. Screen
 
@@ -44,15 +44,15 @@ only the real machine can verify it.
 
 ## 5. Ethernet
 
-- [ ] 5.1 NIC abstraction, e1000 moved behind it (`src/nic.go`)
-- [ ] 5.2 RTL8125 register access, identification, MAC address (`src/rtl8125.go`)
-- [ ] 5.3 RTL8125 reset, MAC and PHY bring-up
-- [ ] 5.4 RTL8125 transmit, receive, link watch, recovery
-- [ ] 5.5 QEMU device model for the driver test (`scripts/qemu_rtl8125/`)
+- [x] 5.1 NIC abstraction, e1000 moved behind it (`src/nic.go`)
+- [x] 5.2 RTL8125 register access, identification, MAC address (`src/rtl8125.go`)
+- [x] 5.3 RTL8125 reset, MAC and PHY bring-up
+- [x] 5.4 RTL8125 transmit, receive, link watch, recovery
+- [x] 5.5 QEMU device model for the driver test (`scripts/qemu_rtl8125/`)
 
 ## 6. USB stick and documentation
 
-- [ ] 6.1 `scripts/make_usb.sh`: image, copy to a FAT32 stick, guarded write to a disk
+- [x] 6.1 `scripts/make_usb.sh`: image, copy to a FAT32 stick, guarded write to a disk
 - [ ] 6.2 `docs/real_machine_usb_boot.md`: making the stick, firmware settings, first boot, reporting problems
 - [ ] 6.3 Link from `README.md`, update its feature table and limitations
 
@@ -71,11 +71,21 @@ only the real machine can verify it.
 
 ## Changes from the design
 
-None yet.
+- After a Multiboot 2 boot the kernel log scrolls on the screen until the shell
+  starts, instead of the fixed rows of `vgaWriteLine`. The last line on the
+  screen then shows where a boot stopped.
+- The HPET's legacy replacement mode is switched off if the firmware left it on.
+  In that mode IRQ0 comes from the HPET and not from the PIT.
+- The tick check also rejects a tick that comes at a wrong rate.
+- `ipv4Handle` accepts UDP for any address while the interface has none, because
+  some DHCP servers send the offer to the offered address.
+- RTL8125: the PCI configuration registers above 0xFF are reached through the
+  chip's own CSI registers, and the one write to 0x108 (an error status) is left
+  out.
 
 ## Added tasks
 
-None yet.
+- [ ] A.1 `scripts/qemu_rtl8125/build.sh` and a test script for the RTL8125 model
 
 ## Notes
 

@@ -48,7 +48,7 @@ KERNEL_GO_O := $(TMP_DIR)/kernel_go.o
 KERNEL_BIN  := $(TMP_DIR)/kernel.bin
 KERNEL_ISO  := $(TMP_DIR)/kernel.iso
 
-.PHONY: all build user embed-user iso run run-kernel clean check-multiboot verify-globals lint
+.PHONY: all build user embed-user iso usb-image run run-kernel clean check-multiboot verify-globals lint
 
 all: build
 
@@ -121,6 +121,11 @@ $(KERNEL_ISO): $(KERNEL_BIN) $(GRUB_DIR)/grub.cfg
 	cp $(KERNEL_BIN) $(ISO_DIR)/boot/kernel.bin
 	cp $(GRUB_DIR)/grub.cfg $(ISO_DIR)/boot/grub/grub.cfg
 	grub-mkrescue -o $(KERNEL_ISO) $(ISO_DIR)
+
+# usb-image makes tmp/gooos-usb.img for a UEFI machine, see
+# docs/real_machine_usb_boot.md.
+usb-image: embed-user $(KERNEL_BIN) verify-globals
+	bash scripts/make_usb.sh image
 
 run: $(KERNEL_ISO) check-multiboot
 	$(QEMU) -cdrom $(KERNEL_ISO) -serial stdio -no-reboot -no-shutdown

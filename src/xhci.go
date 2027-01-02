@@ -119,6 +119,7 @@ func xhciInitAll() {
 		*c = xhciController{pci: d}
 		name := "xHCI " + utoa(uint64(d.Bus)) + ":" + utoa(uint64(d.Device)) +
 			"." + utoa(uint64(d.Function))
+		serialPrintln(name + ": starting")
 		if reason := c.init(); reason != "" {
 			serialPrintln(name + ": " + reason)
 			continue
