@@ -145,7 +145,8 @@ func kschedExitNoreturn() {
 // from whatever sync-primitive wait list it was on. Returns when
 // the thread is scheduled again (after wake).
 //
-// Stubbed in M0 — concrete callers land in M3 with KEvent/KQueue.
+// Interrupts stay off on return; a caller that took the lock with
+// Acquire restores its flags.
 //
 //go:nosplit
 func kschedPark(lock *Spinlock) {

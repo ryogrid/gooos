@@ -183,7 +183,7 @@ against apt-repo / TinyGo-release decay), gooos ships a
 [`Dockerfile`](Dockerfile) at the project root that bundles
 all of the above on top of `ubuntu:24.04`. A prebuilt image
 tarball is hosted at
-[`https://ryogird.net/dist/gooos-dev.tar.gz`](https://ryogird.net/dist/gooos-dev.tar.gz)
+[`https://ryogrid.net/dist/gooos-dev.tar.gz`](https://ryogrid.net/dist/gooos-dev.tar.gz)
 for users who want to skip the local build step. See
 **[docs/docker_dev_environment.md](docs/docker_dev_environment.md)**
 for the full walkthrough — image acquire (load or build),
@@ -256,13 +256,13 @@ The harnesses are `scripts/test_*.sh`. Most of them boot the kernel in headless 
 ```bash
 bash scripts/test_spinlock_contention.sh   # host only, no TinyGo or QEMU
 bash scripts/test_kthread_handoff.sh       # moving threads between CPUs, 10 boots
+bash scripts/test_pipe_shell.sh            # pipelines that have to wait, on 1 and 4 CPUs
 make test-net                              # networking smoke test
 ```
 
 ## Known limitations
 
 - **About 24 programs per boot on multiple CPUs.** The APs do not return the kernel-thread slots of finished programs, so the kernel stops with `KTHREAD POOL EXHAUSTED (cap=32)`.
-- **Pipes can stop the kernel.** A program that reads an empty pipe, or writes to a full one (4 KiB), panics with `scheduler is disabled`. Whether `cat FILE | wc` works depends on which side runs first.
 - **Goroutines in one user program can starve each other.** A blocking system call stops the whole process. Preemption between goroutines through `SIGALRM` (`gooos.Sigaction`) works only for programs on CPU 0, so not for programs that the shell starts on multiple CPUs.
 - **Sleep granularity is 10 ms.** `time.Sleep` rounds up to the next 100 Hz tick.
 - **Shell job control is minimal.** There is no `jobs` / `fg` / `bg`, Ctrl-C, or stderr redirection.
